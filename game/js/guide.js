@@ -1,0 +1,42 @@
+// Finds the way: joins the real runs into a network, so any spot knows how to ski to each lift.
+const HARD = { novice: 1, easy: 1, intermediate: 1.1, advanced: 1.7, expert: 2.4, extreme: 3 };
+const HOME = 'Armstrong Express';                 // the base area gathers around this lift
+
+export function makeGuide({ map, terrain, chairs, inside }) {
+  const H = terrain.base, N = [], grid = new Map(), CELL = 30, key = (x, z) => Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
+  for (const r of map.runs) { if (r.area || r.pts.filter(p => inside(...p)).length < r.pts.length * .8) continue; let prev = null;
+    for (let i = 0; i < r.pts.length; i++) { const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1] || r.pts[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 10));
+      for (let k = 0; k < (i === r.pts.length - 1 ? 1 : n); k++) { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n, a = { id: N.length, x, z, y: H(x, z), r, first: !prev, into: [] }; N.push(a); (grid.get(key(x, z)) || grid.set(key(x, z), []).get(key(x, z))).push(a); if (prev) prev.after = a; prev = a; } } }
+  const near = (x, z, d, f) => { const c = Math.ceil(d / CELL), gx = Math.floor(x / CELL), gz = Math.floor(z / CELL); for (let i = -c; i <= c; i++) for (let j = -c; j <= c; j++) for (const n of grid.get((gx + i) + ',' + (gz + j)) || []) { const q = Math.hypot(n.x - x, n.z - z); if (q <= d) f(n, q); } };
+  const link = (a, b, d, w) => { const up = Math.max(0, b.y - a.y); if (up > 2 + d * .25) return; b.into.push([a, d * w + up * 12, Math.max(0, up - d * .08)]); };   // a to b, climbing is slow
+  for (const a of N) { const w = HARD[a.r.diff] || 1.3; if (a.after) { const d = Math.hypot(a.after.x - a.x, a.after.z - a.z); link(a, a.after, d, w); link(a.after, a, d, w * 1.2); } near(a.x, a.z, a.after ? 24 : 72, (b, d) => { if (b.r !== a.r) link(a, b, d + 2, 1.6); }); }
+  // cost and next step from every point to each lift base
+  const ways = new Map(chairs.map(l => { const cost = new Float64Array(N.length).fill(Infinity), next = new Array(N.length).fill(null), climb = new Float64Array(N.length), heap = [], by = H(l.base.x, l.base.z);
+    const push = e => { heap.push(e); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const t = heap[0], e = heap.pop(); if (heap.length) { heap[0] = e; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[i][0] <= heap[c][0]) break; [heap[c], heap[i]] = [heap[i], heap[c]]; i = c; } } return t; };
+    near(l.base.x, l.base.z, 110, (n, d) => { const up = Math.max(0, by - n.y); if (up < 2 + d * .12) { climb[n.id] = up; cost[n.id] = d * 1.6 + up * 12; push([cost[n.id], n]); } });
+    while (heap.length) { const [c, n] = pop(); if (c > cost[n.id]) continue; for (const [a, w, up] of n.into) if (c + w < cost[a.id] && climb[n.id] + up < 25) { climb[a.id] = climb[n.id] + up; cost[a.id] = c + w; next[a.id] = n; push([c + w, a]); } }
+    return [l, { cost, next }]; }));
+
+  // the best way to a lift from here: the point to aim for, how far it is, and the named run it uses
+  function route(l, x, z, y, reach = 110, look = 40) {
+    const { cost, next } = ways.get(l), straight = Math.hypot(l.base.x - x, l.base.z - z); let best = null, bc = Infinity;
+    near(x, z, reach, (n, d) => { const up = n.y - y; if (up > 2 + d * .08) return; const c = cost[n.id] + d * 1.6 + Math.max(0, up) * 12; if (c < bc) { bc = c; best = n; } });
+    if (straight < 60) return { cost: straight, far: straight, x: l.base.x, z: l.base.z, run: null }; if (!best) return null;
+    let far = Math.hypot(best.x - x, best.z - z), n = best, aim = far >= look ? best : null; const runs = new Map(), at = [x, z];
+    for (let q = next[n.id]; q; q = next[q.id]) { const d = Math.hypot(q.x - n.x, q.z - n.z); far += d; if (q.r.name) runs.set(q.r, (runs.get(q.r) || 0) + d); if (!aim && Math.hypot(q.x - at[0], q.z - at[1]) >= look) aim = q; n = q; }
+    far += Math.hypot(l.base.x - n.x, l.base.z - n.z); aim ||= l.base; const run = [...runs].find(([, d]) => d > 60)?.[0] || null;
+    return { cost: bc, far, x: aim.x, z: aim.z, run };
+  }
+  // signs at the top of a lift: the base, a lift that goes higher, and runs that start here
+  function signs(l, x, z) {
+    const y = H(x, z), out = [], used = new Set(), home = chairs.find(c => c.name === HOME) || chairs[0];
+    for (const c of chairs) { const isHome = c === home, higher = c !== l && H(c.top.x, c.top.z) > H(l.top.x, l.top.z) + 40; if (!isHome && !higher && c !== l) continue; if (!isHome && Math.hypot(c.base.x - home.base.x, c.base.z - home.base.z) < 150) continue;
+      const r = route(c, x, z, y); if (r) { out.push({ lift: c, title: isHome ? 'Down to the base' : c === l ? `${c.name} lift again` : `Next lift up: ${c.name}`, run: r.run, x: r.x, z: r.z, far: r.far, rank: isHome || higher ? 0 : 2 }); if (r.run) used.add(r.run.name); } }
+    const starts = []; near(x, z, 100, (n, d) => { if (n.first && n.r.name && n.r.diff && n.y < y + 4) starts.push([d, n]); });
+    for (const [, n] of starts.sort((a, b) => a[0] - b[0])) { if (used.has(n.r.name)) continue; used.add(n.r.name); let e = n; while (e.after && Math.hypot(e.x - x, e.z - z) < 40) e = e.after; out.push({ lift: null, title: n.r.name, run: n.r, x: e.x, z: e.z, rank: 1 }); }
+    return out.sort((a, b) => a.rank - b.rank).slice(0, 4);
+  }
+  const nearest = (x, z, y) => { let b = null; for (const l of chairs) { const r = route(l, x, z, y); if (r && (!b || r.cost < b[1].cost)) b = [l, r]; } return b?.[0] || null; };
+  return { route, signs, nearest };
+}

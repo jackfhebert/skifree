@@ -5,6 +5,8 @@ import { buildTrees } from './trees.js';
 import { buildLifts, buildBuildings, buildRuns, DIFF } from './built.js';
 import { makeSkier } from './ski.js';
 import { makeTouch } from './touch.js';
+import { makeGuide } from './guide.js';
+import { makeSigns } from './signs.js';
 import { makeRider, buildRope, JACKETS } from './rider.js';
 
 const $ = id => document.getElementById(id), DATA = 'data/alpental/', EDGE = 3900, V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -86,7 +88,7 @@ async function start() {
   // ---- skiing or flying
   const STARTS = [['Base area', () => ski.startBase()], ...['Sessel', 'Armstrong Express', 'Internationale', 'Edelweiss'].filter(n => L[n]).map(n => ['Top of ' + n.replace(' Express', ''), () => ski.startAt(L[n])])];
   const camp = V(0, 0, 0), look = V(0, 0, 0), aimAt = V(0, 0, 0); let camH = 0, snap = true, orbit = 0, orbitP = 0, color = 0, run = null, runT = 0, hop = false, msgId = 0, msgT = 0;
-  function begin(i) { setMode('ski'); ski.leaveLift(); STARTS[i][1](); rider.clearTracks(); snap = true; mark($('starts').children[i]); cv.focus(); }
+  function begin(i) { setMode('ski'); ski.leaveLift(); STARTS[i][1](); atTop(); rider.clearTracks(); snap = true; mark($('starts').children[i]); cv.focus(); }
   STARTS.forEach(([n], i) => { const b = document.createElement('button'), k = document.createElement('kbd'); k.textContent = i + 1; b.append(k, n); b.onclick = () => begin(i); $('starts').append(b); });
   function setMode(m) { if (m === mode) return; mode = m; tween = ride = null; vel.set(0, 0, 0); keys.clear(); touch.clear(); if (m === 'ski') snap = true; else { U.focus.value.w = 0; terrain.focus(0, 0, false); ski.leaveLift(); yaw.p = Math.max(-.6, cam.rotation.x); yaw.y = cam.rotation.y; } mark(); document.body.dataset.mode = m; rider.objects.forEach(o => o.visible = m === 'ski'); $('mode').lastChild.textContent = m === 'ski' ? 'Fly around' : 'Back to skiing'; }
   // each jacket color keeps its own jar of sprinkles, so two skiers can share a computer
@@ -102,9 +104,12 @@ async function start() {
   let saved = 0; try { saved = +localStorage.jacket || 0; } catch {} setColor(saved);
   $('mode').onclick = () => { setMode(mode === 'ski' ? 'fly' : 'ski'); cv.focus(); }; $('jacket').onclick = () => { setColor(color + 1); cv.focus(); };
   const useLift = () => { if (S.mode === 'lift') return ski.unload(), snap = true; const l = S.mode === 'ski' && ski.nearLift(); if (l) { ski.board(l); mark(); } };
-  const again = () => { ski.leaveLift(); S.home ? ski.startAt(S.home) : ski.startBase(); rider.clearTracks(); snap = true; };
+  const again = () => { ski.leaveLift(); S.home ? ski.startAt(S.home) : ski.startBase(); atTop(); rider.clearTracks(); snap = true; };
   const SHAPE = { novice: 'green', easy: 'green', intermediate: 'blue', advanced: 'black', expert: 'black two', extreme: 'black two' };
+  const signs = makeSigns({ guide: makeGuide({ map, terrain, chairs: ski.chairs, inside: ski.inside }), ski, terrain, cam, shape: SHAPE, visible });
+  const atTop = () => S.home ? signs.arrive(S.home) : signs.clear(); let rode = false;
   function skiCamera(dt) {
+    if (rode && S.mode !== 'lift') { snap = true; atTop(); } rode = S.mode === 'lift';
     const onLift = S.mode === 'lift', v = Math.hypot(S.vx, S.vz);
     if (onLift) { S.ride.l.seat(S.ride.s, q); S.x = q.x; S.y = q.y - .45; S.z = q.z; S.vx = S.vz = 0; }
     rider.update(S, dt); U.focus.value.set(S.x, S.y + 1, S.z, 1);
@@ -141,7 +146,7 @@ async function start() {
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.code; 
     if (mode === 'ski') { if (/^Digit[1-9]$/.test(k)) return STARTS[+k[5] - 1] && begin(+k[5] - 1);
-      if (k === 'Space') { e.preventDefault(); if (!e.repeat) hop = true; return; } if (k === 'KeyF') return e.repeat || useLift(); if (k === 'KeyR') return again(); }
+      if (k === 'Space') { e.preventDefault(); if (!e.repeat) hop = true; return; } if (k === 'KeyF') return e.repeat || useLift(); if (k === 'KeyR') return again(); if (k === 'KeyL') return e.repeat || signs.next(); }
     if (e.repeat && /Key[VC]/.test(k)) return; if (k === 'KeyV') return setMode(mode === 'ski' ? 'fly' : 'ski'); if (k === 'KeyC' && mode === 'ski') return setColor(color + 1);
     if (/^Digit[1-9]$/.test(k) && VIEWS[+k[5] - 1]) return go(+k[5] - 1);
     if (e.repeat && /Key[NH]/.test(k)) return;
@@ -175,13 +180,13 @@ async function start() {
     }
     if (mode === 'fly') { cam.position.y = Math.max(cam.position.y, terrain.height(cam.position.x, cam.position.z) + 2.6); cam.rotation.set(yaw.p, yaw.y, 0); if (cam.fov !== 58) { cam.fov = 58; cam.updateProjectionMatrix(); } }
     cam.updateMatrixWorld();
-    terrain.update(cam.position); trees.update(cam.position); renderer.render(scene, cam); drawTags();
+    terrain.update(cam.position); trees.update(cam.position); renderer.render(scene, cam); drawTags(); signs.update(dt, mode === 'ski');
     // drop resolution, not trees, if the computer struggles
     if (document.visibilityState === 'visible' && raw < 1) { frames++; if (raw > .03) slow++; if (frames === 90) { if (slow > 60 && ratio > .75) { ratio = Math.max(.75, ratio * .8); size(); } frames = slow = 0; } }
     if ((now / 250 | 0) !== ((now - raw * 1000) / 250 | 0)) $('where').textContent = `${Math.round((mode === 'ski' ? S.y : cam.position.y) * 3.28084).toLocaleString('en-US')} ft, facing ${COMPASS[Math.round(((-yaw.y * 180 / Math.PI) % 360 + 360) / 45) % 8]}`;
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame); say('Ready', 1); $('loading').classList.add('done'); setHide(false); touch.start();
-  window.lookTest = { touch, skiCamera, ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
+  window.lookTest = { signs, touch, skiCamera, ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
 }
 start().catch(e => { console.error(e); $('status').textContent = 'The mountain could not load: ' + e.message; });

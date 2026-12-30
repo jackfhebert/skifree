@@ -42,7 +42,7 @@ for x in E:
     if t.get('aerialway') in ('chair_lift', 'magic_carpet', 'gondola') and inside(P):
         if at(core, 2, H, *P[0]) > at(core, 2, H, *P[-1]): P = P[::-1]
         lifts.append(dict(name=t.get('name', ''), kind=t['aerialway'], seats=int(t.get('aerialway:occupancy', 2)), pts=r1(P)))
-    elif t.get('piste:type') == 'downhill' and inside(P):
+    elif (t.get('piste:type') == 'downhill' or t.get('piste:type') == 'skitour' and t.get('name') == 'Lower Return to Lifts') and inside(P):   # the back bowls' way home is mapped as a tour track
         runs.append(dict(name=t.get('name', ''), diff=t.get('piste:difficulty', ''), area=t.get('area') == 'yes', back=t.get('piste:grooming') == 'backcountry', bumps=t.get('piste:grooming') == 'mogul', pts=r1(P)))
     elif 'building' in t and inside(P):
         A = abs(sum(P[i][0]*P[i-1][1]-P[i-1][0]*P[i][1] for i in range(len(P))))/2
@@ -56,7 +56,9 @@ for x in E:
 peaks = [dict(name=x['tags']['name'], ele=x['tags'].get('ele'), p=r1([loc(x['lon'], x['lat'])])[0]) for x in E if x['type'] == 'node' and x['tags'].get('natural') in ('peak', 'saddle') and x['tags'].get('name')]
 # resort boundary: outer rings joined, with a little slack; runs that leave it are backcountry and dropped
 rings = [LineString([loc(p['lon'], p['lat']) for p in w['geometry']]) for x in json.load(open(f'{RAW}/area.json'))['elements'] for w in x['members'] if w['role'] == 'outer']
-area = unary_union([p.buffer(12) for p in polygonize(unary_union(rings))]); area = Polygon(area.exterior).simplify(1.5)
+area = unary_union([p.buffer(12) for p in polygonize(unary_union(rings))]); a0 = area.area
+area = unary_union([area] + [LineString(r['pts']).buffer(22) for r in runs if r['name'] == 'Lower Return to Lifts'])   # the track home from the back bowls dips just outside the line
+area = Polygon(area.exterior).simplify(1.5); print(f'boundary grew {100 * (area.area / a0 - 1):.1f}% for the return track')
 gone = [r['name'] for r in runs if len(r['pts']) > 1 and LineString(r['pts']).intersection(area).length < .9*LineString(r['pts']).length]
 runs = [r for r in runs if r['name'] not in gone]; print('outside boundary:', gone); meta['boundary'] = r1(area.exterior.coords[:-1])
 def raster(f, s=1.0):

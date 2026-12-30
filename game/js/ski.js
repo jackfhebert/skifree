@@ -21,18 +21,18 @@ export function makeSkier({ map, terrain, trees, lifts }) {
   const turns = makeTurns(s, slope, (x, z) => trees.hit(x, z, 3.5), terrain.bumps);
   const say = (text, kind = 'note') => s.msg = { text, kind, id: (s.msg?.id || 0) + 1 };
 
-  function place(x, z, h, v = 0) { turns.reset(); Object.assign(s, { mode: 'ski', x, z, y: H(x, z), h, vx: -Math.sin(h) * v, vz: -Math.cos(h) * v, vy: 0, turn: 0, air: 0, slip: 0, crashT: 0, spin: 0, safe: 1.5, ride: null, grounded: true, bumps: 0 }); s.g = slope(x, z); }
+  function place(x, z, h, v = 0) { turns.reset(); Object.assign(s, { mode: 'ski', x, z, y: H(x, z), h, vx: -Math.sin(h) * v, vz: -Math.cos(h) * v, vy: 0, turn: 0, air: 0, slip: 0, crashT: 0, spin: 0, safe: 1.5, ride: null, grounded: true, bumps: 0, hold: false }); s.g = slope(x, z); }
   // From a lift top, face whichever way drops most without a cliff, a rope or a tree in the way.
   function bestWay(x, z) {
     let best = [-1e9, 0]; for (let i = 0; i < 24; i++) { const h = i * Math.PI / 12, dx = -Math.sin(h), dz = -Math.cos(h); let sc = 0, y = H(x, z);
       for (let d = 6; d <= 90; d += 6) { const px = x + dx * d, pz = z + dz * d, n = H(px, pz), a = (y - n) / 6; if (!inside(px, pz)) { sc -= 60; break; } sc += (y - n) - (a > .85 ? (a - .85) * 60 : 0) - (trees.hit(px, pz, d < 40 ? 2.5 : 1.5) ? 14 : 0) * (1 - d / 120); y = n; } if (sc > best[0]) best = [sc, h]; } return best[1]; }
   function clearSpot(x, z) { for (let r = 0; r < 60; r += 3) for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (inside(px, pz) && steep(px, pz) < .75 && !trees.hit(px, pz, 1.5) && !walls.some(w => px > w.a && px < w.b && pz > w.c && pz < w.d)) return [px, pz]; } return [x, z]; }
-  function startAt(l) { const [x, z] = clearSpot(l.top.x + l.dir.x * 14, l.top.z + l.dir.z * 14); s.home = l; place(x, z, bestWay(x, z), 1); }
+  function startAt(l) { const [x, z] = clearSpot(l.top.x + l.dir.x * 14, l.top.z + l.dir.z * 14); s.home = l; place(x, z, Math.atan2(-l.dir.x, -l.dir.z)); s.hold = true; }   // off the chair facing the way it was going, standing still
   function startBase() { const l = chairs.find(c => c.name === 'Armstrong Express') || chairs[0], [x, z] = clearSpot(l.base.x - l.dir.x * 14, l.base.z - l.dir.z * 14); s.home = null; place(x, z, Math.atan2(-l.dir.x, -l.dir.z)); }
   const nearLift = () => { let b = null, d = 26; for (const l of chairs) { const q = Math.hypot(l.base.x - s.x, l.base.z - s.z); if (q < d) { d = q; b = l; } } return b; };
   function board(l) { const at = l.phase % l.spacing;   // the chair just leaving the station
     l.boost = Math.max(1, l.total / 24 / l.speed); s.mode = 'lift'; s.ride = { l, s: at }; s.vx = s.vy = s.vz = 0; s.h = Math.atan2(-l.dir.x, -l.dir.z); s.crashT = 0; }
-  function unload() { const l = s.ride.l; l.boost = 1; startAt(l); say(`Top of ${l.name}`); }
+  function unload() { const l = s.ride.l; l.boost = 1; startAt(l); }
   function leaveLift() { if (s.ride) s.ride.l.boost = 1; s.ride = null; if (s.mode === 'lift') s.mode = 'ski'; }
   function crash(kind) { if (s.mode === 'crash') return; s.mode = 'crash'; s.crashT = 0; s.crashes++; const L = CRASH_LINES[kind]; say(L[s.crashes % L.length], 'crash'); }
 
@@ -47,6 +47,8 @@ export function makeSkier({ map, terrain, trees, lifts }) {
       // turning: quick at low speed, calmer when fast
       const v = Math.hypot(s.vx, s.vz), rate = (s.grounded ? 2.5 - .9 * clamp(v / 22, 0, 1) : 1.3); s.turn += (i.steer - s.turn) * Math.min(1, dt * 9); s.h += s.turn * rate * dt;
       s.brake += ((i.brake ? 1 : 0) - s.brake) * Math.min(1, dt * 8); s.tuck += ((i.go && v > 6 ? 1 : 0) - s.tuck) * Math.min(1, dt * 6);
+      // standing at the top: turn on the spot until you push off or point downhill
+      if (s.hold) { if (i.go || i.hop || gx * -Math.sin(s.h) + gz * -Math.cos(s.h) < -.04 && Math.abs(s.turn) > .05) s.hold = false; else { s.vx = s.vz = s.vy = 0; s.y = H(s.x, s.z); return; } }
       if (s.grounded) {
         const fx = -Math.sin(s.h), fz = -Math.cos(s.h);
         s.vx -= G * gx / k * dt; s.vz -= G * gz / k * dt;
