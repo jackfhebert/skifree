@@ -87,7 +87,7 @@ steep real terrain being hard for kids (add steering help on steep runs).
 
 ## Decisions made
 
-- **Device:** computer with keyboard and mouse.
+- **Device:** computer with keyboard and mouse. Phones and tablets get thumb controls with the same graphics.
 - **Scope:** Alpental only and Alpine Meadows only, plus Crystal. Neighbouring
   areas (Summit West, Olympic Valley) are scenery, not skiable.
 - **Text:** use real run names, signs and stats freely.
