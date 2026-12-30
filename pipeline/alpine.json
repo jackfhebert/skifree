@@ -1,0 +1,13 @@
+{
+ "name": "Alpine Meadows",
+ "epsg": 26910,
+ "center_utm": [738680, 4337264],
+ "core_size": 4200,
+ "mid_size": 14400,
+ "far_size": 160000,
+ "sun": {"azimuth": 115, "altitude": 36},
+ "places": {
+  "lodge": [39.1647, -120.2382]
+ },
+ "boundary_relations": [6704136]
+}
