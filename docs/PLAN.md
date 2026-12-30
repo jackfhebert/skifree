@@ -45,8 +45,8 @@ routes for Alpental, much of the Olympic Valley side for Alpine Meadows.
 
 ## The game
 
-**Platform:** 3D in a web browser (TypeScript, Three.js, Vite). No install, and it
-can run on a laptop or tablet. Terrain is prepared ahead of time into small files,
+**Platform:** 3D in a web browser (TypeScript, Three.js, Vite). No install; built
+for a computer with keyboard and mouse. Terrain is prepared ahead of time into small files,
 so play needs no live map service.
 
 **What must be true to life:** mountain shape, where trees and cliffs are, lift
@@ -61,7 +61,7 @@ Crashes are funny and short. Boundary ropes turn you back.
 - Ride the actual lifts, with a view of the runs below.
 - A trail map that starts blank and fills in as runs are skied.
 - "Meet me at...": get to a named lift or run, with hints that fade over time.
-- "Where am I?": dropped somewhere, look around, tap the spot on the map.
+- "Where am I?": dropped somewhere, look around, click the spot on the map.
 - The yeti chases anyone who dawdles, and hides at real landmarks to be found.
 
 ## Build order
@@ -78,12 +78,12 @@ Alpental goes first because it is the smallest, and its steep cliffs and trees a
 the hardest test of realism. The data pipeline is one script with a settings file
 per resort, so the other two are mostly name-checking and landmarks.
 
-**Main risks:** tree count on a tablet (use simple distant trees), and
+**Main risks:** drawing enough trees smoothly (use simple distant trees), and
 steep real terrain being hard for kids (add steering help on steep runs).
 
-## Decisions needed
+## Decisions made
 
-1. What will the boys play on: laptop, iPad, or a console-style controller?
-2. How old are they, and can they read run names comfortably?
-3. Alpine Meadows only, or the Olympic Valley side as well? (Plan assumes only Alpine.)
-4. Alpental only, or the other Summit at Snoqualmie areas? (Plan assumes only Alpental.)
+- **Device:** computer with keyboard and mouse.
+- **Scope:** Alpental only and Alpine Meadows only, plus Crystal. Neighbouring
+  areas (Summit West, Olympic Valley) are scenery, not skiable.
+- **Text:** use real run names, signs and stats freely.
