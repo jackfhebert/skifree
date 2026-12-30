@@ -23,7 +23,7 @@ function normalTexture(h, n, step) {
     d[k] = F((h[j * n + r] - h[j * n + l]) / ((r - l) * step)); d[k + 1] = F((h[b * n + i] - h[t * n + i]) / ((b - t) * step));
   }
   const x = new THREE.DataTexture(d, n, n, THREE.RGFormat, THREE.HalfFloatType);
-  x.minFilter = THREE.LinearMipmapLinearFilter; x.magFilter = THREE.LinearFilter; x.generateMipmaps = true; x.anisotropy = 8; x.needsUpdate = true;
+  x.minFilter = THREE.LinearMipmapLinearFilter; x.magFilter = THREE.LinearFilter; x.generateMipmaps = true; x.anisotropy = 2; x.needsUpdate = true;
   return x;
 }
 
@@ -37,11 +37,13 @@ uniform sampler2D midTex; uniform float treeEdge;
 #endif
 void main(){
 #ifdef CORE
+  #if defined(PATCH)||defined(CUT)
   float pd=distance(vW.xz,fineArea.xy);
 #ifdef PATCH
   if(pd>fineArea.z) discard;
 #else
   if(fineArea.w>.5&&pd<=fineArea.z) discard;
+#endif
 #endif
 #endif
   vec2 uv=(vW.xz/size+.5), tuv=(uv*(texN-1.)+.5)/texN;
@@ -51,12 +53,17 @@ void main(){
   float near=1.-smoothstep(60.,420.,dist), groom=0., bumps=0., plow=0., ao=1.;
 #ifdef CORE
   vec3 m=texture2D(maskTex,uv).rgb; sun=texture2D(shadeTex,uv).r; vec2 bs=texture2D(bumpTex,uv).rg; bumps=bs.r; groom=m.r; plow=smoothstep(.3,.6,m.g); floorDark=m.b;
-  vec3 mg=texture2D(mogulTex,vW.xz/MSIZE).xyz, wd=texture2D(windTex,vW.xz/WSIZE).xyz; float loose=(1.-groom)*(1.-plow);
+  // slopes of the lookups are taken first, so each one can be skipped where it would not show
+  vec2 px1=dFdx(vW.xz), py1=dFdy(vW.xz); vec3 mg=vec3(.42,0.,0.), wd=vec3(.5,0.,0.); float tr=0.;
+  if(bumps>.01) mg=textureGrad(mogulTex,vW.xz/MSIZE,px1/MSIZE,py1/MSIZE).xyz;
+  if(dist<700.) wd=textureGrad(windTex,vW.xz/WSIZE,px1/WSIZE,py1/WSIZE).xyz;
+  if(dist<350.&&bs.g>.01) tr=textureGrad(trackTex,vW.xz/48.,px1/48.,py1/48.).r;
+  float loose=(1.-groom)*(1.-plow);
   float far1=1.-smoothstep(120.,700.,dist), far2=1.-smoothstep(4.,28.,dist);
   g+=mg.yz*bumps*MHEIGHT*1.25+wd.yz*WHEIGHT*1.5*loose*(1.-bumps*.6)*far1*(.5+big);
   ao=mix(1.,.62+.52*mg.x,bumps*(1.-.5*smoothstep(150.,900.,dist)))*(1.-loose*far1*.10*(1.-wd.x));
-  float tr=texture2D(trackTex,vW.xz/48.).r*bs.g*loose*(1.-smoothstep(60.,350.,dist)); ao*=1.-tr*.20;
-  g+=loose*far2*.22*(vec2(noise(vW.xz*17.),noise(vW.xz*17.+9.))-.5);   // grain
+  tr*=bs.g*loose*(1.-smoothstep(60.,350.,dist)); ao*=1.-tr*.20;
+  if(far2>0.) g+=loose*far2*.22*(vec2(noise(vW.xz*17.),noise(vW.xz*17.+9.))-.5);   // grain
 #endif
 #ifdef MID
   vec3 m=texture2D(midTex,uv).rgb; sun=m.r; 
@@ -72,17 +79,18 @@ void main(){
   vec3 a=snow*(.95+.05*n1); a=mix(a,vec3(.95,.965,.985),groom);
 #ifdef CORE
   // corduroy: ridges that fade before they shimmer
-  float cp=texture2D(passTex,uv).r; a*=1.-groom*(1.-plow)*.17*(1.-smoothstep(14.,60.,dist))*(.5+.5*sin(cp*20.)); a*=1.-groom*(1.-plow)*.05*smoothstep(.93,1.,sin(cp*1.05))*(1.-smoothstep(150.,600.,dist));
+  float cp=texture2D(passTex,uv).r; if(groom>.01) a*=1.-groom*(1.-plow)*.17*(1.-smoothstep(14.,60.,dist))*(.5+.5*sin(cp*20.)); a*=1.-groom*(1.-plow)*.05*smoothstep(.93,1.,sin(cp*1.05))*(1.-smoothstep(150.,600.,dist));
 #endif
   float rk=smoothstep(.70,.54,steep+(big-.47)*.34+(n1-.5)*.08);
   // rock: broad colour, then cracks and ledges that only appear as you get close
   float along=vW.x*.7+vW.z*.7, across=vW.x*.7-vW.z*.7;
+  if(rk>.003){
   float broad=fbm(vec2(along*.05+big*3.,vW.y*.06)), crack=fbm(vec2(along*.55,vW.y*.32+across*.2)), grit=fbm(vec2(across*2.1+along,vW.y*1.7));
   float c1=1.-smoothstep(150.,1400.,dist), c2=1.-smoothstep(20.,160.,dist);
   vec3 rock=mix(vec3(.13,.13,.135),vec3(.37,.355,.34),broad*.95+.05); rock*=mix(1.,.45+1.15*crack,c1)*mix(1.,.6+.85*grit,c2);
   rk*=1.-smoothstep(.52,.62,crack)*c1*.75*smoothstep(.25,.5,steep);   // snow caught on ledges
   n=normalize(n+rk*c1*.9*vec3(crack-.45,(grit-.45)*.6*c2,noise(vec2(vW.y*.5,along*.4))-.5));
-  a=mix(a,rock,rk*.93);
+  a=mix(a,rock,rk*.93); }
   a=mix(a,vec3(.36,.37,.39)+.22*n1,plow);
   a*=ao; a*=1.-floorDark*.30;
   a=mix(a,mix(vec3(.055,.085,.075),vec3(.42,.48,.52),.22+.25*noise(vW.xz*.09)*big),wood*.9);
@@ -139,7 +147,8 @@ function grid({ h, n, size, chunk, strides, dists, skirt, hole, material }) {
     const geos = ids.map(ix => { const g = new THREE.BufferGeometry(); g.setAttribute('position', pos); g.setIndex(ix); g.boundingSphere = sph; return g; });
     const m = new THREE.Mesh(geos[0], material); m.matrixAutoUpdate = false; group.add(m); tiles.push({ m, geos, c, r: chunk * step * .7 });
   }
-  return { group, material, update(cam) { for (const t of tiles) { const d = t.c.distanceTo(cam) - t.r; let l = 0; while (l < dists.length && d > dists[l]) l++; t.m.geometry = t.geos[l]; } } };
+  let cut = null; return { group, material, setCut(m) { cut = m; }, update(cam) { const f = U.fineArea.value; for (const t of tiles) { if (cut) t.m.material = f.w && Math.hypot(t.c.x - f.x, t.c.z - f.y) < f.z + t.r + 5 ? cut : material; const d = t.c.distanceTo(cam) - t.r; let l = 0; while (l < dists.length && d > dists[l]) l++; t.m.renderOrder = -.9 + Math.max(0, d) * 1e-6;   // nearest first, so hidden slopes are skipped
+      t.m.geometry = t.geos[l]; } } };
 }
 
 export function buildTerrain(map, img, treeEdge) {
@@ -152,8 +161,9 @@ export function buildTerrain(map, img, treeEdge) {
   const fine = { mogulTex: { value: moguls.tex }, windTex: { value: wind.tex }, trackTex: { value: makeTracks() }, passTex: { value: makePasses(map) } };
   grids.push(grid({ h: H.core, n: map.core.n, size: map.coreSize, chunk: 60, strides: [1, 2, 4, 12], dists: [500, 1500, 5000], skirt: 14, material: make('core', 'CORE', { shadeTex: tex(img.shade), maskTex: tex(img.mask), bumpTex: tex(img.bump), ...fine }) }));
   const coreMat = grids[0].material; Object.assign(coreMat.defines, { MSIZE: glf(MOGUL.size), MHEIGHT: glf(MOGUL.height), MMID: glf(MOGUL.mid), WSIZE: glf(WIND.size), WHEIGHT: glf(WIND.height), WMID: glf(WIND.mid) });
+  const cut = new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { ...coreMat.defines, CUT: 1 }, vertexShader: VERT, fragmentShader: FRAG, uniforms: coreMat.uniforms }); grids[0].setCut(cut);
   const hTex = new THREE.DataTexture(H.core, map.core.n, map.core.n, THREE.RedFormat, THREE.FloatType); hTex.needsUpdate = true;
-  const patch = new THREE.Mesh(patchGeometry(60, .4), new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { ...coreMat.defines, PATCH: 1 }, vertexShader: PVERT, fragmentShader: FRAG, uniforms: { ...coreMat.uniforms, hTex: { value: hTex } } })); patch.frustumCulled = false; patch.visible = false; group.add(patch);
+  const patch = new THREE.Mesh(patchGeometry(60, .4), new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { ...coreMat.defines, PATCH: 1 }, vertexShader: PVERT, fragmentShader: FRAG, uniforms: { ...coreMat.uniforms, hTex: { value: hTex } } })); patch.frustumCulled = false; patch.renderOrder = -.95; patch.visible = false; group.add(patch);
   grids.push(grid({ h: H.mid, n: map.mid.n, size: map.midSize, chunk: 50, strides: [1, 2, 5], dists: [2500, 7000], skirt: 60, hole: hole('core', 'mid'), material: make('mid', 'MID', { midTex: tex(img.midTex), treeEdge: { value: treeEdge } }) }));
   grids.push(grid({ h: H.far, n: map.far.n, size: map.farSize, chunk: 50, strides: [1], dists: [], skirt: 300, hole: hole('mid', 'far'), material: make('far', 'FAR', {}) }));
   grids.forEach(g => group.add(g.group));

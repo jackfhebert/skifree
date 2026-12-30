@@ -6,7 +6,7 @@ export const MOGUL = { size: 72, n: 512, height: 1.05, mid: .42 }, WIND = { size
 function finish(h, { n, size }) {            // height, x slope, z slope
   const d = new Uint16Array(n * n * 4), F = THREE.DataUtils.toHalfFloat, s = n / size / 2;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = (j * n + i) * 4; d[k] = F(h[j * n + i]); d[k + 1] = F((h[j * n + (i + 1) % n] - h[j * n + (i + n - 1) % n]) * s); d[k + 2] = F((h[(j + 1) % n * n + i] - h[(j + n - 1) % n * n + i]) * s); d[k + 3] = F(1); }
-  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.HalfFloatType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.HalfFloatType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 1; t.needsUpdate = true;
   const at = (x, z) => { const u = x / size * n - .5, v = z / size * n - .5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, w = q => ((q % n) + n) % n, i0 = w(i), i1 = w(i + 1), j0 = w(j) * n, j1 = w(j + 1) * n; return (h[j0 + i0] * (1 - a) + h[j0 + i1] * a) * (1 - b) + (h[j1 + i0] * (1 - a) + h[j1 + i1] * a) * b; };
   return { tex: t, at };
 }
@@ -35,5 +35,5 @@ export function makeTracks() {               // old ski tracks, crossing every w
   const n = 1024, size = 48, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), R = rng(3), k = n / size; g.fillStyle = '#000'; g.fillRect(0, 0, n, n); g.lineCap = 'round';
   for (let i = 0; i < 26; i++) { const x0 = R() * size, z0 = R() * size, a = R() * 6.28, amp = 1 + R() * 2.5, f = 6.2832 * (1 + Math.floor(R() * 3)) / size * 2, l = 25 + R() * 40; g.strokeStyle = `rgba(255,255,255,${.25 + R() * .55})`; g.lineWidth = .09 * k + R() * 3;
     for (const o of [-.17, .17]) for (const tx of [-1, 0, 1]) for (const tz of [-1, 0, 1]) { g.beginPath(); for (let t = 0; t < l; t += .5) { const s = Math.sin(t * f) * amp + o, x = x0 + Math.cos(a) * t - Math.sin(a) * s + tx * size, z = z0 + Math.sin(a) * t + Math.cos(a) * s + tz * size; t ? g.lineTo(x * k, z * k) : g.moveTo(x * k, z * k); } g.stroke(); } }
-  const t = new THREE.CanvasTexture(c); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+  const t = new THREE.CanvasTexture(c); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 1; return t;
 }
