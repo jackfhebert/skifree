@@ -1,0 +1,9 @@
+numpy
+pillow
+tifffile
+imagecodecs
+laspy
+lazrs
+pyproj
+rasterio
+scipy

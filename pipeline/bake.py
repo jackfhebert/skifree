@@ -1,0 +1,124 @@
+"""Turn raw data into the game's files. usage: bake.py CONFIG.json RAW_DIR OUT_DIR
+Local frame: x = east, z = south, metres from centre; heights are metres above sea level."""
+import json, sys, os, math, numpy as np, tifffile
+from PIL import Image, ImageDraw
+from scipy import ndimage as nd
+from pyproj import Transformer
+C = json.load(open(sys.argv[1])); RAW, OUT = sys.argv[2:4]; os.makedirs(OUT, exist_ok=True)
+cx, cy = C['center_utm']; N = C['core_size']; H = N/2; rng = np.random.default_rng(7)
+T = Transformer.from_crs(4326, C['epsg'], always_xy=True)
+def loc(lon, lat): e, n = T.transform(lon, lat); return e-cx, cy-n
+
+def save_h(name, z):
+    lo = math.floor(z.min()); sc = (z.max()-lo+1)/65535; q = np.round((z-lo)/sc).astype('u2')
+    Image.fromarray(np.dstack([q >> 8, q & 255, np.zeros_like(q)]).astype('u1')).save(f'{OUT}/{name}_h.png', optimize=True)
+    return dict(lo=float(lo), scale=float(sc), n=z.shape[0])
+
+# ---- terrain: soften as a snowpack would, but keep cliffs sharp
+core = tifffile.imread(f'{RAW}/dem_core.tif').astype('f4'); mid = tifffile.imread(f'{RAW}/dem_mid.tif').astype('f4'); far = tifffile.imread(f'{RAW}/dem_far.tif').astype('f4')
+for z in (core, mid, far): z[~np.isfinite(z) | (z < -50)] = 0
+gy, gx = np.gradient(nd.gaussian_filter(core, 1), 2); slope = np.degrees(np.arctan(np.hypot(gx, gy)))
+k = np.clip((slope-38)/12, 0, 1); core = core*k + nd.gaussian_filter(core, 2.2)*(1-k)
+meta = dict(name=C['name'], core=save_h('core', core), mid=save_h('mid', mid), far=save_h('far', far),
+            coreSize=N, midSize=C['mid_size'], farSize=C['far_size'], sun=C['sun'])
+
+ground = nd.zoom(core[:-1, :-1], 2, order=1, grid_mode=True, mode='nearest')   # 1 m
+def at(z, step, half, x, y):
+    x, y = np.broadcast_arrays(x, y); q = [(np.atleast_1d(y)+half)/step, (np.atleast_1d(x)+half)/step]
+    return nd.map_coordinates(z, q, order=1, mode="nearest").reshape(x.shape)
+
+# ---- OSM
+E = json.load(open(f'{RAW}/osm.json'))['elements']
+def pts(x): return [loc(p['lon'], p['lat']) for p in x['geometry']]
+r1 = lambda P: [[round(a, 1), round(b, 1)] for a, b in P]
+inside = lambda P: any(abs(a) < H-20 and abs(b) < H-20 for a, b in P)
+lifts, runs, blds, roads, lots = [], [], [], [], []
+for x in E:
+    t = x['tags']
+    if x['type'] != 'way': continue
+    P = pts(x)
+    if t.get('aerialway') in ('chair_lift', 'magic_carpet', 'gondola') and inside(P):
+        if at(core, 2, H, *P[0]) > at(core, 2, H, *P[-1]): P = P[::-1]
+        lifts.append(dict(name=t.get('name', ''), kind=t['aerialway'], seats=int(t.get('aerialway:occupancy', 2)), pts=r1(P)))
+    elif t.get('piste:type') == 'downhill' and inside(P):
+        runs.append(dict(name=t.get('name', ''), diff=t.get('piste:difficulty', ''), area=t.get('area') == 'yes', back=t.get('piste:grooming') == 'backcountry', pts=r1(P)))
+    elif 'building' in t and inside(P):
+        A = abs(sum(P[i][0]*P[i-1][1]-P[i-1][0]*P[i][1] for i in range(len(P))))/2
+        if A < 12: continue
+        blds.append(dict(name=t.get('name', ''), h=11 if A > 900 else 8 if A > 250 else 6 if A > 80 else 3.5, pts=r1(P[:-1])))
+    elif t.get('amenity') == 'parking' and inside(P): lots.append(P)
+    elif t.get('highway') in ('motorway', 'motorway_link', 'tertiary', 'secondary', 'residential', 'unclassified', 'service') and t.get('tunnel') != 'yes': roads.append((P, {'motorway': 12, 'tertiary': 8, 'secondary': 8}.get(t['highway'], 6)))
+peaks = [dict(name=x['tags']['name'], ele=x['tags'].get('ele'), p=r1([loc(x['lon'], x['lat'])])[0]) for x in E if x['type'] == 'node' and x['tags'].get('natural') in ('peak', 'saddle') and x['tags'].get('name')]
+def raster(f, s=1.0):
+    im = Image.new('L', (int(N*s), int(N*s))); f(ImageDraw.Draw(im), lambda P: [((a+H)*s, (b+H)*s) for a, b in P]); return np.asarray(im)
+plow = raster(lambda d, q: ([d.line(q(P), 255, w, joint='curve') for P, w in roads], [d.polygon(q(P), 255) for P in lots])) > 0
+bmask = raster(lambda d, q: [d.polygon(q([tuple(p) for p in b['pts']]), 255) for b in blds]) > 0
+liftmask = raster(lambda d, q: [d.line(q([tuple(p) for p in l['pts']]), 255, 13) for l in lifts]) > 0
+
+# ---- trees: local maxima of the canopy map; NAIP fills forest the canopy map missed
+chm = np.load(f'{RAW}/canopy_v2.npy'); chm = np.maximum(chm, 0)
+clear = plow | nd.binary_dilation(bmask, iterations=3) | liftmask
+chm[clear] = 0
+sm = nd.gaussian_filter(chm, .7); pk = (sm == nd.maximum_filter(sm, 5)) & (sm > 3)
+iy, ix = np.nonzero(pk); ht = sm[iy, ix]*1.05
+nir = tifffile.imread(f'{RAW}/naip_core.tif').astype('f4'); lum = nir[..., :3].mean(-1)
+ndvi = (nir[..., 3]-nir[..., 0])/(nir[..., 3]+nir[..., 0]+1)
+dark = nd.gaussian_filter(((lum < 72) & (ndvi > .12)).astype('f4'), 5); have = nd.gaussian_filter((chm > 6).astype('f4'), 14)[::2, ::2]
+miss = (dark > .62) & (have < .12); my, mx = np.nonzero(miss)
+if len(my):
+    s = rng.random(len(my)) < 4/38; my, mx = my[s]*2+rng.integers(0, 2, s.sum()), mx[s]*2+rng.integers(0, 2, s.sum())
+    ok = ~clear[my, mx]; my, mx = my[ok], mx[ok]; iy, ix, ht = np.r_[iy, my], np.r_[ix, mx], np.r_[ht, rng.uniform(9, 24, len(my))]
+# dense forest hides smaller trees from above: fill canopy that has no detected tree nearby
+near = nd.distance_transform_edt(~np.isin(np.arange(N*N), iy*N+ix).reshape(N, N)) if len(iy) else np.full((N, N), 99.)
+fy, fx = np.nonzero((chm > 7) & (near > 2.6)); s = rng.random(len(fy)) < 1/34; fy, fx = fy[s], fx[s]
+iy, ix, ht = np.r_[iy, fy], np.r_[ix, fx], np.r_[ht, chm[fy, fx]*rng.uniform(.55, .95, len(fy))]
+tx = ix+rng.random(len(ix))-H; tz = iy+rng.random(len(iy))-H; ht = np.clip(ht, 3, 50)
+print('trees', len(tx), 'of which filled from photo', len(my), 'height pct', np.percentile(ht, [5, 50, 95]).round(1))
+
+# ---- sun shadows by doubling: highest thing toward the sun, less the ray's rise
+az, al = map(math.radians, (C['sun']['azimuth'], C['sun']['altitude'])); dx, dy, tan = math.sin(az), -math.cos(az), math.tan(al)
+def horizon(z, step, reach):
+    s = z.copy(); d = 1.0
+    while d*step < reach:
+        a, b = int(round(dy*d)), int(round(dx*d)); m = np.full_like(s, -1e4); n = s.shape[0]
+        m[max(0, -a):n-max(0, a), max(0, -b):n-max(0, b)] = s[max(0, a):n+min(0, a), max(0, b):n+min(0, b)]
+        s = np.maximum(s, m-math.hypot(a, b)*step*tan); d *= 2
+    return s
+mh = horizon(mid, 12, 6000)
+g = np.arange(N)+.5-H; mhc = at(mh, 12, C['mid_size']/2, *np.meshgrid(g, g)).astype('f4')
+terr = np.maximum(horizon(ground, 1, 1400), mhc-12)
+surf = ground.copy(); rad = np.clip(ht*.15, .9, 3.6)
+for r in range(-4, 5):                                   # stamp cones so tree shadows are tree-shaped
+    for c in range(-4, 5):
+        d = math.hypot(r, c); m = d <= rad+.3; a, b = iy[m]+r, ix[m]+c; o = (a >= 0) & (b >= 0) & (a < N) & (b < N)
+        np.maximum.at(surf, (a[o], b[o]), ground[iy[m][o], ix[m][o]]+ht[m][o]*(1-.92*d/(rad[m][o]+.4)))
+surf[bmask] = ground[bmask]+8
+tree = horizon(surf, 1, 100)
+shade = np.minimum(np.clip(1-(terr-ground-.6)/4, 0, 1), 1-np.clip((tree-ground-.4)/.8, 0, 1))
+shade = nd.gaussian_filter(shade.astype('f4'), .7)
+dens = np.zeros((N//2, N//2), 'f4'); np.add.at(dens, (iy//2, ix//2), (rad*rad*3.1/4).astype('f4')); dens = np.clip(nd.gaussian_filter(dens, 3.5)*1.3, 0, 1)
+Image.fromarray((shade*255).astype('u1')).convert('RGB').save(f'{OUT}/core_shade.webp', quality=72, method=6)
+
+# ---- skied-out width: near a run line and clear of trees
+def rmask(sel, w): return raster(lambda d, q: [d.polygon(q([tuple(p) for p in r['pts']]), 255) if r['area'] else d.line(q([tuple(p) for p in r['pts']]), 255, w, joint='curve') for r in runs if sel(r)], .5) > 0
+groom = rmask(lambda r: not r['back'] and r['diff'] in ('easy', 'novice', 'intermediate'), 14) & (dens < .3)
+bump = rmask(lambda r: not r['back'] and r['diff'] in ('advanced', 'expert'), 11) & (dens < .3)
+P2 = lambda m: nd.gaussian_filter(m.astype('f4'), 1.2)
+Image.fromarray(np.dstack([P2(groom)*255, P2(plow[::2, ::2])*255, dens*255]).astype('u1')).save(f'{OUT}/core_mask.webp', quality=85, method=6)
+Image.fromarray((P2(bump)*255).astype('u1')).convert('RGB').save(f'{OUT}/core_bump.webp', quality=80, method=6)
+
+# ---- surroundings
+nm = tifffile.imread(f'{RAW}/naip_mid.tif').astype('f4'); l = nm[..., :3].mean(-1); v = (nm[..., 3]-nm[..., 0])/(nm[..., 3]+nm[..., 0]+1)
+forest = nd.gaussian_filter(((l < 85) & (v > .1)).astype('f4'), .8)
+ms = np.clip(1-(mh-mid-4)/25, 0, 1)[:-1, :-1]
+Image.fromarray(np.dstack([nd.gaussian_filter(ms, .6)*255, forest*255, np.zeros_like(forest)]).astype('u1')).save(f'{OUT}/mid_tex.webp', quality=88, method=6)
+
+lit = np.clip(1-(terr[iy, ix]-ground[iy, ix]-ht*.6)/6, 0, 1)
+o = np.lexsort((ix//150, iy//150)); q = lambda a: np.round(a).astype('u2')
+X, Z = q((tx+H)*18), q((tz+H)*18); B = np.stack([X >> 8, X & 255, Z >> 8, Z & 255, q(ht*5), q(lit*255)], 1).astype('u1')[o]
+w = 1024; rows = -(-len(B)*2//w); buf = np.zeros(w*rows*3, 'u1'); buf[:B.size] = B.ravel(); Image.fromarray(buf.reshape(rows, w, 3)).save(f'{OUT}/trees.png', optimize=True)
+meta.update(trees=len(B), lifts=lifts, runs=runs, buildings=blds, peaks=peaks)
+meta['places'] = {k: r1([loc(b, a)])[0] for k, (a, b) in C.get('places', {}).items()}
+json.dump(meta, open(f'{OUT}/map.json', 'w'), separators=(',', ':'))
+print('lifts', [(l['name'], len(l['pts'])) for l in lifts], 'runs', len(runs), 'buildings', len(blds), 'peaks', len(peaks))
+print('forest cover mid %.2f, core sunlit %.2f' % (forest.mean(), shade.mean()))

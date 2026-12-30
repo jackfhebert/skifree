@@ -2,7 +2,7 @@
 
 **Goal:** the boys learn the real layout of Alpental, Crystal Mountain and Alpine
 Meadows by skiing them. Easy and silly to play, accurate where it matters.
-**Status:** planning. Nothing is built yet.
+**Status:** step 1, the Alpental look test, is built and awaiting your verdict.
 
 ## Can real data carry this? Yes.
 
@@ -35,8 +35,10 @@ routes for Alpental, much of the Olympic Valley side for Alpine Meadows.
 1. **Photos are from summer or fall.** Draped on the ground they would look brown and green.
    Use them to locate rock, forest and clearings, and draw snow ourselves.
 2. **Runs are mostly lines, not shapes.** Get run width from the gaps between trees.
-3. **Trees must be extracted.** Lidar gives height above ground, so real
-   treelines, glades and lift cuts are possible. Not yet tried.
+3. **Trees: solved.** The raw lidar download is throttled to hours per resort, so
+   tree positions and heights come from Meta's 1 m canopy height map (v2) instead.
+   Against the Alpental aerial photo it matches clusters, glades and lift cuts. Small
+   gaps are filled from the photo, and dense forest gets extra trees.
 4. **Names need a human check.** OpenStreetMap mixes official names, local
    nicknames and backcountry routes. Lifts also change: Crystal replaced
    Rainier Express in 2025, and Alpental's Edelweiss chair is new.
@@ -45,7 +47,7 @@ routes for Alpental, much of the Olympic Valley side for Alpine Meadows.
 
 ## The game
 
-**Platform:** 3D in a web browser (TypeScript, Three.js, Vite). No install; built
+**Platform:** 3D in a web browser (plain JavaScript and Three.js, no build step). No install; built
 for a computer with keyboard and mouse. Terrain is prepared ahead of time into small files,
 so play needs no live map service.
 

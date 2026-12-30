@@ -1,0 +1,50 @@
+"""Download raw public data for one resort.  usage: fetch.py CONFIG.json RAW_DIR"""
+import json, sys, os, subprocess, time, concurrent.futures as cf
+from pyproj import Transformer
+C = json.load(open(sys.argv[1])); RAW = sys.argv[2]; os.makedirs(RAW, exist_ok=True)
+
+def curl(url, out=None, timeout=60, tries=4, data=None):
+    for i in range(tries):
+        a = ['curl', '-sSf', '-m', str(timeout), url] + (['-o', out] if out else [])
+        if data: a += ['--data-urlencode', 'data=' + data]
+        r = subprocess.run(a, capture_output=True)
+        if r.returncode == 0: return r.stdout
+        time.sleep(1.5 * 2 ** i)
+    raise RuntimeError(f'{url[:120]}: {r.stderr.decode()[:200]}')
+
+cx, cy = C['center_utm']; EPSG = C['epsg']
+def box(size): h = size / 2; return cx - h, cy - h, cx + h, cy + h
+
+def dem(name, size, step):
+    # n x n samples whose pixel centres sit exactly on the mesh vertices
+    n = int(size / step) + 1; h = step / 2; x0, y0, x1, y1 = box(size)
+    curl(f'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox={x0-h},{y0-h},{x1+h},{y1+h}'
+         f'&bboxSR={EPSG}&imageSR={EPSG}&size={n},{n}&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&f=image', f'{RAW}/dem_{name}.tif', 120)
+    return f'dem {name} {n}'
+
+def naip(name, size, n):
+    x0, y0, x1, y1 = box(size)
+    curl(f'https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox={x0},{y0},{x1},{y1}'
+         f'&bboxSR={EPSG}&imageSR={EPSG}&size={n},{n}&format=tiff&bandIds=0,1,2,3&f=image', f'{RAW}/naip_{name}.tif', 120)
+    return f'naip {name}'
+
+def osm():
+    t = Transformer.from_crs(EPSG, 4326, always_xy=True); x0, y0, x1, y1 = box(C['core_size'])
+    w, s = t.transform(x0, y0); e, n = t.transform(x1, y1); b = f'{s},{w},{n},{e}'
+    q = f'[out:json][timeout:45];(way["piste:type"]({b});nwr["aerialway"]({b});way["building"]({b});way["highway"]({b});way["amenity"="parking"]({b});way["natural"="water"]({b});way["waterway"]({b});node["natural"~"peak|saddle"]({b}););out geom tags;'
+    for srv in ('https://overpass.private.coffee', 'https://overpass.kumi.systems') * 2:
+        try:
+            d = json.loads(curl(srv + '/api/interpreter', None, 55, 1, q))
+            if len(d['elements']) > 20:
+                json.dump(d, open(f'{RAW}/osm.json', 'w')); return f'osm {len(d["elements"])}'
+        except Exception as x: err = x
+    raise RuntimeError(err)
+
+jobs = [lambda: dem('core', C['core_size'], 2), lambda: dem('mid', C['mid_size'], 12), lambda: dem('far', C['far_size'], 160),
+        lambda: naip('core', C['core_size'], 1800), lambda: naip('mid', C['mid_size'], 1200), osm]
+bad = 0
+with cf.ThreadPoolExecutor(6) as ex:
+    for f in cf.as_completed([ex.submit(j) for j in jobs]):
+        try: print(f.result(), flush=True)
+        except Exception as x: bad = 1; print('FAILED', x, flush=True)
+sys.exit(bad)

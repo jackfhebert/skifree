@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Alpental look test</title>
+<meta name="claude:search" content="A 3D fly-around view of the Alpental ski area in winter, built from real elevation, tree and map data. Fly with the keyboard and mouse, jump to viewpoints, ride the chairlifts, and turn on run names. A first test for a ski resort game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="3D view of Alpental"></canvas>
+<div id="labels" aria-hidden="true"></div>
+<div id="loading"><h1>Alpental</h1><p id="status">Loading the mountain</p><div id="bar"><i></i></div></div>
+<header hidden><h1>Alpental</h1><p id="where"></p></header>
+<nav hidden aria-label="Viewpoints and lifts">
+  <div id="places"></div>
+  <div id="rides"></div>
+  <div id="toggles"><button id="names" aria-pressed="false"><kbd>N</kbd>Names and runs</button><button id="hide"><kbd>H</kbd>Hide panels</button></div>
+</nav>
+<footer hidden><p><b>Drag</b> to look, <b>W A S D</b> to fly, <b>E</b> up, <b>Q</b> down, <b>Shift</b> faster, <b>scroll</b> to change speed</p>
+<p class="credit">Terrain: USGS 3DEP. Photos: USDA NAIP. Trees: Meta and WRI canopy height map. Lifts and runs: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p></footer>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

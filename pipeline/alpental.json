@@ -1,0 +1,27 @@
+{
+ "name": "Alpental",
+ "epsg": 26910,
+ "center_utm": [
+  617800,
+  5255500
+ ],
+ "core_size": 3600,
+ "mid_size": 14400,
+ "far_size": 160000,
+ "sun": {
+  "azimuth": 115,
+  "altitude": 32
+ },
+ "laz_base": "https://rockyweb.usgs.gov/vdelivery/Datasets/Staged/Elevation/LPC/Projects/",
+ "places": {
+  "lot": [47.44456, -121.42373],
+  "rainier": [
+   46.8523,
+   -121.7603
+  ],
+  "lodge": [
+   47.44455,
+   -121.4258
+  ]
+ }
+}

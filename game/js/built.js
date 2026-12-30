@@ -1,0 +1,73 @@
+// Lifts with moving chairs, buildings, run lines.
+import * as THREE from 'three';
+import { litMaterial } from './common.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+function merge(parts) {
+  const p = [], n = [], c = [];
+  for (const [g0, col, m] of parts) { const g = g0.index ? g0.toNonIndexed() : g0; if (m) g.applyMatrix4(m); p.push(...g.attributes.position.array); n.push(...g.attributes.normal.array); const k = new THREE.Color(col); for (let i = 0; i < g.attributes.position.count; i++) c.push(k.r, k.g, k.b); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g;
+}
+const T = (x, y, z, ry = 0) => new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+
+export function buildLifts(map, terrain) {
+  const group = new THREE.Group(), lifts = [], mat = litMaterial(.9), wire = new THREE.LineBasicMaterial({ color: 0x20242a }), statics = [];
+  for (const L of map.lifts) {
+    const P = L.pts.map(([x, z]) => V(x, terrain.height(x, z), z));
+    if (L.kind === 'magic_carpet') { const a = P[0], b = P[P.length - 1], m = new THREE.Matrix4().lookAt(a, b, V(0, 1, 0)).setPosition(a.clone().lerp(b, .5).setY((a.y + b.y) / 2 + .5)); statics.push([box(1.4, .5, a.distanceTo(b)), 0x2a2d33, m]); lifts.push({ ...L, base: a, top: b }); continue; }
+    const fast = /Express/.test(L.name), up = i => i === 0 || i === P.length - 1 ? 5.2 : 11, tops = P.map((p, i) => V(p.x, p.y + up(i), p.z));
+    const path = [];                                       // cable sags between towers but never into the snow
+    for (let i = 0; i < tops.length - 1; i++) { const a = tops[i], b = tops[i + 1], len = a.distanceTo(b), sag = len * len / 7200; for (let k = 0; k < 10; k++) { const t = k / 10, q = a.clone().lerp(b, t); q.y = Math.max(q.y - 4 * sag * t * (1 - t), terrain.height(q.x, q.z) + 5); path.push(q); } }
+    path.push(tops[tops.length - 1]);
+    const dist = [0]; for (let i = 1; i < path.length; i++) dist.push(dist[i - 1] + path[i].distanceTo(path[i - 1]));
+    const total = dist[dist.length - 1], dir = tops[tops.length - 1].clone().sub(tops[0]).setY(0).normalize(), side = V(-dir.z, 0, dir.x), gauge = 2.7, ry = Math.atan2(dir.x, dir.z);
+    for (const s of [1, -1]) { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(path.map(p => p.clone().addScaledVector(side, s * gauge))), wire); group.add(l); }
+    tops.forEach((t, i) => {
+      if (i && i < tops.length - 1) statics.push([new THREE.CylinderGeometry(.32, .48, 13, 8), 0x7b8088, T(t.x, t.y - 6.3, t.z)], [box(gauge * 2 + 1.2, .4, .5), 0x6a6f77, T(t.x, t.y + .35, t.z, ry)], [box(.35, .35, 3), 0x2a2d33, T(t.x + side.x * gauge, t.y, t.z + side.z * gauge, ry)], [box(.35, .35, 3), 0x2a2d33, T(t.x - side.x * gauge, t.y, t.z - side.z * gauge, ry)]);
+      else { const l = fast ? 15 : 7; statics.push([box(gauge * 2 + 2.4, 2.4, l), fast ? 0x2f4a66 : 0x4b5057, T(t.x, t.y + .9, t.z, ry)], [box(1.2, 5, 1.6), 0x5a5f66, T(t.x, t.y - 2.6, t.z, ry)], [box(3.4, 3, 3.4), 0x6d3f2c, T(t.x + side.x * 7.5, t.y - 3.6, t.z + side.z * 7.5, ry)]); }
+    });
+    const w = L.seats * .56, chair = merge([[box(.07, 2.3, .07), 0x3a3f46, T(0, -1.2, 0)], [box(w, .1, .55), 0x23262b, T(0, -2.75, .1)], [box(w, .6, .08), 0x23262b, T(0, -2.4, -.2)], [box(w, .06, .06), 0x3a3f46, T(0, -2.05, -.2)], [box(.06, .75, .06), 0x3a3f46, T(-w / 2, -2.4, -.2)], [box(.06, .75, .06), 0x3a3f46, T(w / 2, -2.4, -.2)]]);
+    const gap = fast ? 32 : 19, count = Math.floor(2 * total / gap), inst = new THREE.InstancedMesh(chair, mat, count); inst.frustumCulled = false; group.add(inst);
+    const pos = (s, out) => { let a = 0, b = dist.length - 1; while (b - a > 1) { const m = (a + b) >> 1; dist[m] <= s ? a = m : b = m; } return out.copy(path[a]).lerp(path[b], (s - dist[a]) / (dist[b] - dist[a])); };
+    const q = V(), m4 = new THREE.Matrix4(), rU = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), ry), rD = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), ry + Math.PI), one = V(1, 1, 1), speed = fast ? 5 : 2.4;
+    lifts.push({ ...L, base: P[0], top: P[P.length - 1], total, speed, dir,
+      seat(s, out) { pos(Math.min(Math.max(s, 0), total), out); out.addScaledVector(side, gauge); out.y -= 1.75; return out; },
+      tick(t) { for (let i = 0; i < count; i++) { let s = (i * 2 * total / count + t * speed) % (2 * total); const dn = s > total; pos(dn ? 2 * total - s : s, q); q.addScaledVector(side, dn ? -gauge : gauge); inst.setMatrixAt(i, m4.compose(q, dn ? rD : rU, one)); } inst.instanceMatrix.needsUpdate = true; } });
+  }
+  group.add(new THREE.Mesh(merge(statics), mat));
+  return { group, lifts, tick: t => lifts.forEach(l => l.tick?.(t)) };
+}
+
+export function buildBuildings(map, terrain) {
+  const parts = [], wall = [0x5b4636, 0x6e5a48, 0x4d5358, 0x7a6a58, 0x574a40];
+  map.buildings.forEach((b, k) => {
+    const P = b.pts, hs = P.map(([x, z]) => terrain.height(x, z)), lo = Math.min(...hs) - 1, top = Math.max(lo + 1 + b.h * .8, hs.reduce((a, c) => a + c) / hs.length + b.h), pos = [];
+    const cx = P.reduce((a, p) => a + p[0], 0) / P.length, cz = P.reduce((a, p) => a + p[1], 0) / P.length, big = b.h > 8, col = wall[k % wall.length];
+    const tri = (...v) => { for (const a of v) pos.push(...a); }, geo = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos.splice(0), 3)); g.computeVertexNormals(); return g; };
+    for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length]; tri([a[0], lo, a[1]], [a[0], top, a[1]], [c[0], lo, c[1]], [c[0], lo, c[1]], [a[0], top, a[1]], [c[0], top, c[1]]); }
+    parts.push([geo(), col]);
+    if (b.h >= 6) { const floors = Math.max(1, Math.floor(b.h / 3.6)); for (let i = 0; i < P.length; i++) {   // window bands, just proud of the wall
+      const a = P[i], c = P[(i + 1) % P.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < 5) continue; const ux = (c[0] - a[0]) / l, uz = (c[1] - a[1]) / l, n = Math.floor(l / 3.2);
+      for (const s of [.08, -.08]) for (let f = 0; f < floors; f++) for (let w = 0; w < n; w++) { const m = (w + .5) * l / n, y = top - 2.4 - f * 3.4, q = k => [a[0] + ux * (m + k) - uz * s, a[1] + uz * (m + k) + ux * s], [x0, z0] = q(-.9), [x1, z1] = q(.9); tri([x0, y, z0], [x0, y + 1.5, z0], [x1, y, z1], [x1, y, z1], [x0, y + 1.5, z0], [x1, y + 1.5, z1]); }
+    } if (pos.length) parts.push([geo(), 0x18222d]); }
+    if (big || P.length > 6) { const f = THREE.ShapeUtils.triangulateShape(P.map(p => new THREE.Vector2(...p)), []); for (const [i, j, l] of f) tri([P[i][0], top + .6, P[i][1]], [P[l][0], top + .6, P[l][1]], [P[j][0], top + .6, P[j][1]]);
+      for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length]; tri([a[0], top, a[1]], [a[0], top + .6, a[1]], [c[0], top, c[1]], [c[0], top, c[1]], [a[0], top + .6, a[1]], [c[0], top + .6, c[1]]); } parts.push([geo(), 0xe8edf4]); }
+    else { const apex = top + Math.min(5, b.h * .6); for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length], e = p => [cx + (p[0] - cx) * 1.12, top - .3, cz + (p[1] - cz) * 1.12]; tri(e(a), [cx, apex, cz], e(c)); } parts.push([geo(), 0xe8edf4]); }
+  });
+  return new THREE.Mesh(merge(parts), litMaterial(1));
+}
+
+export const DIFF = { novice: '#1f9d4d', easy: '#1f9d4d', intermediate: '#1769d2', advanced: '#111418', expert: '#111418', extreme: '#111418', freeride: '#c65a11' };
+export function buildRuns(map, terrain) {
+  const group = new THREE.Group(), by = {};
+  for (const r of map.runs) {
+    const c = DIFF[r.diff] || '#c65a11', p = by[c] ??= []; const pts = [];
+    const src = r.area ? [...r.pts, r.pts[0]] : r.pts;
+    for (let i = 0; i < src.length - 1; i++) { const [a, b] = src[i], [x, z] = src[i + 1], n = Math.max(1, Math.ceil(Math.hypot(x - a, z - b) / 6)); for (let k = 0; k < n; k++) pts.push([a + (x - a) * k / n, b + (z - b) * k / n]); } pts.push(src[src.length - 1]);
+    const w = r.area ? 1.6 : 3.2, e = pts.map((q, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l * w, nz = (b[0] - a[0]) / l * w; return [1, -1].map(s => { const x = q[0] + s * nx, z = q[1] + s * nz; return [x, terrain.height(x, z) + 1.6, z]; }); });
+    for (let i = 0; i < e.length - 1; i++) for (const v of [e[i][0], e[i][1], e[i + 1][0], e[i + 1][0], e[i][1], e[i + 1][1]]) p.push(...v);
+  }
+  for (const c in by) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(by[c], 3)); group.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, transparent: true, opacity: .85, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }))); }
+  group.visible = false; return group;
+}
