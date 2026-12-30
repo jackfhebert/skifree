@@ -1,9 +1,9 @@
 # skifree
 
 A 3D ski game for learning the real layout of Alpental, Crystal Mountain and Alpine Meadows.
-See [docs/PLAN.md](docs/PLAN.md). Playable now: Alpental, Summit West and Summit Central.
+See [docs/PLAN.md](docs/PLAN.md). Playable now: Alpental, Summit West, Summit Central and Alpine Meadows.
 
-Play: https://jackfhebert.github.io/skifree/ (add `#alpental`, `#west` or `#central` to open one mountain).
+Play: https://jackfhebert.github.io/skifree/ (add `#alpental`, `#west`, `#central` or `#alpine` to open one mountain).
 
 ## Run it
 

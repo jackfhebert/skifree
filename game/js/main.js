@@ -42,7 +42,7 @@ async function start() {
 
   // ---- viewpoints: eye and target, each (x, z, metres above snow)
   const L = Object.fromEntries(lifts.lifts.map(l => [l.name, l])), on = (x, z, up) => V(x, terrain.height(x, z) + up, z);
-  const [lx, lz] = map.places.lodge, [rx, rz] = map.places.rainier;
+  const [lx, lz] = map.places.lodge;
   const by = (l, dx, dz, up) => on(l.top.x + dx, l.top.z + dz, up);
   const down = (l, d, side, up) => on(l.top.x - l.dir.x * d + l.dir.z * side, l.top.z - l.dir.z * d - l.dir.x * side, up);
   const VIEWS = mountain.views({ map, V, on, by, down, L });
@@ -58,14 +58,15 @@ async function start() {
     tween = { t: 0, a: cam.position.clone(), b: eye, y0: yaw.y, dy, p0: yaw.p, dp: p - yaw.p, lift: Math.min(500, cam.position.distanceTo(eye) * .18) };
   }
   VIEWS.forEach(([n], i) => { const b = document.createElement('button'), k = document.createElement('kbd'); k.textContent = i + 1; b.append(k, n); b.onclick = () => { go(i); $('view').focus(); }; $('places').append(b); });
-  for (const l of lifts.lifts) if (l.seat) { const b = document.createElement('button'); b.textContent = 'Ride ' + l.name; b.onclick = () => { setMode('fly'); tween = null; ride = { l, s: 0 }; mark(b); yaw.y = Math.atan2(-l.dir.x, -l.dir.z); yaw.p = .12; $('view').focus(); }; $('rides').append(b); }
+  for (const l of lifts.lifts) if (l.seat) { const b = document.createElement('button'); b.textContent = 'Ride ' + l.name; b.onclick = () => { setMode('fly'); tween = null; ride = { l, s: 0 }; mark(b); yaw.y = Math.atan2(-l.dir0.x, -l.dir0.z); yaw.p = .12; $('view').focus(); }; $('rides').append(b); }
 
   // ---- names
   const tags = [], box = $('labels'), tag = (text, p, cls, c) => { const e = document.createElement('span'); e.textContent = text; if (cls) e.className = cls; if (c) e.style.setProperty('--c', c); box.append(e); tags.push({ e, p, cls, w: text.length * 8 + 22 }); };
   for (const p of map.peaks) tag(p.ele ? `${p.name} ${Math.round(p.ele * 3.28084).toLocaleString('en-US')} ft` : p.name, on(...p.p, 30), 'peak');
-  tag('Mt. Rainier', V(rx, 4500, rz), 'peak'); tag(map.places.lodge2 ? 'West lodge' : 'Lodge', on(lx, lz, 22), 'lift'); if (map.places.lodge2) tag('Central lodge', on(...map.places.lodge2, 22), 'lift');
+  if (map.places.rainier) tag('Mt. Rainier', V(map.places.rainier[0], 4500, map.places.rainier[1]), 'peak'); tag(map.places.lodge2 ? 'West lodge' : 'Lodge', on(lx, lz, 22), 'lift'); if (map.places.lodge2) tag('Central lodge', on(...map.places.lodge2, 22), 'lift');
   for (const l of lifts.lifts) tag(l.name || 'Carpet', l.base.clone().lerp(l.top, .5).setY(terrain.height((l.base.x + l.top.x) / 2, (l.base.z + l.top.z) / 2) + 24), 'lift');
   const seen = new Set(); for (const r of map.runs) if (r.name && !seen.has(r.name)) { seen.add(r.name); const q = r.area ? r.pts.reduce((a, p) => [a[0] + p[0] / r.pts.length, a[1] + p[1] / r.pts.length], [0, 0]) : r.pts[r.pts.length >> 1]; tag(r.name, on(...q, 10), '', DIFF[r.diff] || '#c65a11'); }
+  for (const s of map.spots || []) tag(s.name, on(...s.p, 10), '', DIFF[s.diff]);
   const q = V(0, 0, 0), order = { peak: 0, lift: 1, '': 2 };
   const visible = p => { for (let i = 1; i < 24; i++) { const t = i / 24; q.copy(cam.position).lerp(p, t); if (q.y < terrain.height(q.x, q.z) - 2) return false; } return true; };
   function drawTags() {
@@ -116,7 +117,7 @@ async function start() {
     aimAt.set(S.x + Math.sin(a) * back, S.y + high - (S.mode === 'ski' ? terrain.height(S.x, S.z) - terrain.base(S.x, S.z) : 0) * .8, S.z + Math.cos(a) * back); const floor = terrain.height(aimAt.x, aimAt.z) + 1.3; aimAt.y = Math.max(aimAt.y, floor);
     if (snap) camp.copy(aimAt); else { const k = 1 - Math.exp(-dt * 9); camp.x += (aimAt.x - camp.x) * k; camp.z += (aimAt.z - camp.z) * k; camp.y += (aimAt.y - camp.y) * (1 - Math.exp(-dt * 7)); }
     // on a lift: ride outside the chair and below the tower arms, locked to the cable so it never drifts into them
-    if (onLift) { const sx = -S.ride.l.dir.z, sz = S.ride.l.dir.x, w = 2.25 * Math.cos(orbit); camp.set(aimAt.x + sx * w, Math.min(aimAt.y, S.y + .35), aimAt.z + sz * w); }
+    if (onLift) { const rd = S.ride.l.dirAt(S.ride.s), sx = -rd.z, sz = rd.x, w = 2.25 * Math.cos(orbit); camp.set(aimAt.x + sx * w, Math.min(aimAt.y, S.y + .35), aimAt.z + sz * w); }
     camp.y = Math.max(camp.y, terrain.height(camp.x, camp.z) + .9);
     const ahead = 5 + v * .3, gy = terrain.height(S.x - Math.sin(a) * ahead, S.z - Math.cos(a) * ahead); aimAt.set(S.x - Math.sin(a) * ahead, onLift ? S.y + .6 : Math.max(S.y - ahead * .75, Math.min(S.y + 2, gy + 1)), S.z - Math.cos(a) * ahead);
     if (snap || onLift) look.copy(aimAt); else look.lerp(aimAt, 1 - Math.exp(-dt * 8)); snap = false;
@@ -125,7 +126,7 @@ async function start() {
   function hud(dt) {
     $('speed').textContent = Math.round(S.speed * 2.23694); $('drop').textContent = Math.round(S.drop * 3.28084).toLocaleString('en-US'); $('best').textContent = Math.round(S.top * 2.23694); $('crashes').textContent = S.crashes; $('crashword').textContent = S.crashes === 1 ? 'crash' : 'crashes';
     if ((runT -= dt) < 0) { runT = .2; const r = S.mode === 'ski' ? ski.runAt(run) : null; if (r !== run) { run = r; $('run').hidden = !r; if (r) { $('run').lastElementChild.textContent = r.name; $('run').firstElementChild.className = SHAPE[r.diff] || 'orange'; } }
-      const l = S.mode === 'ski' && ski.nearLift(); $('prompt').hidden = !(l || S.mode === 'lift'); $('prompt').lastElementChild.textContent = S.mode === 'lift' ? `Riding ${S.ride.l.name}. Skip to the top` : l ? `Ride ${l.name}` : ''; }
+      const l = S.mode === 'ski' && ski.nearLift(); $('prompt').hidden = !(l || S.mode === 'lift'); $('prompt').lastElementChild.textContent = S.mode === 'lift' ? ski.midStop() ? 'Get off at the mid station' : `Riding ${S.ride.l.name}. Skip to the top` : l ? `Ride ${l.name}` : ''; }
     if (S.award && S.award.id !== awardId) { awardId = S.award.id; award(S.award); }
     if (S.msg && S.msg.id !== msgId) { msgId = S.msg.id; msgT = S.msg.kind === 'crash' ? 2.6 : 2; $('msg').textContent = S.msg.text; $('msg').className = S.msg.kind; } msgT -= dt; $('msg').hidden = msgT <= 0;
   }

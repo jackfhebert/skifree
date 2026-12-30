@@ -2,7 +2,7 @@
 
 **Goal:** the boys learn the real layout of Alpental, Crystal Mountain and Alpine
 Meadows by skiing them. Easy and silly to play, accurate where it matters.
-**Status:** step 1 (Alpental look test) passed. Step 2 (ski test) is built, with lift signs and touch controls. Summit West and Summit Central were added for a friend; they share one map joined by the crossover trails.
+**Status:** step 1 (Alpental look test) passed. Step 2 (ski test) is built, with lift signs and touch controls. Summit West and Summit Central were added for a friend; they share one map joined by the crossover trails. Alpine Meadows is built; its run names await a check (see ALPINE.md).
 
 ## Can real data carry this? Yes.
 

@@ -28,7 +28,7 @@ function normalTexture(h, n, step) {
 }
 
 const FRAG = GLSL + /* glsl */`
-varying vec3 vW; uniform sampler2D slopeTex; uniform float size, texN;
+varying vec3 vW; uniform sampler2D slopeTex; uniform float size, texN, lake, treeline;
 #ifdef CORE
 uniform sampler2D shadeTex, maskTex, bumpTex, mogulTex, windTex, trackTex, passTex;
 #endif
@@ -47,7 +47,7 @@ void main(){
 #endif
 #endif
   vec2 uv=(vW.xz/size+.5), tuv=(uv*(texN-1.)+.5)/texN;
-  vec2 g=texture2D(slopeTex,tuv).xy; float dist=distance(vW,cameraPosition);
+  vec2 g=texture2D(slopeTex,tuv).xy, g0=g; float dist=distance(vW,cameraPosition);
   float big=fbm(vW.xz*.035), n1=noise(vW.xz*.45);
   float steep=1./sqrt(1.+dot(g,g)), sun=1., floorDark=0., wood=0.; vec3 snow=vec3(.90,.925,.96);
   float near=1.-smoothstep(60.,420.,dist), groom=0., bumps=0., plow=0., ao=1.;
@@ -71,7 +71,7 @@ void main(){
   wood=smoothstep(.35,.7,m.g+(noise(vW.xz*.05)-.5)*.5)*mix(1.,.35,inTrees);
 #endif
 #ifdef FAR
-  float el=vW.y; wood=smoothstep(1720.,1450.,el+big*350.+(noise(vW.xz*.002)-.5)*300.)*smoothstep(.25,.6,noise(vW.xz*.0012)*.7+noise(vW.xz*.004)*.5);
+  float el=vW.y; wood=smoothstep(treeline,treeline-270.,el+big*350.+(noise(vW.xz*.002)-.5)*300.)*smoothstep(.25,.6,noise(vW.xz*.0012)*.7+noise(vW.xz*.004)*.5);
 #endif
   // wind texture in the snow, only visible up close
   g+=(1.-groom)*.16*(vec2(noise(vW.xz*vec2(.09,.05)),noise(vW.xz*vec2(.05,.09)+9.))-.5)*(1.-smoothstep(400.,1500.,dist));
@@ -96,6 +96,10 @@ void main(){
   a=mix(a,mix(vec3(.055,.085,.075),vec3(.42,.48,.52),.22+.25*noise(vW.xz*.09)*big),wood*.9);
 #ifdef FAR
   a=mix(a,vec3(.16,.19,.15),smoothstep(700.,250.,el)*.75); if(el<3.) a=vec3(.07,.13,.20);
+#endif
+#ifndef CORE
+  // a big lake: exactly level, at a known height
+  float water=(1.-smoothstep(.4,1.2,abs(vW.y-lake)))*(1.-smoothstep(.004,.02,length(g0))); if(water>0.){ a=mix(a,vec3(.035,.12,.21)+.02*big,water); n=normalize(mix(n,vec3(0.,1.,0.),water)); }
 #endif
   vec3 c=light(a,n,sun);
   // sparkle
@@ -154,7 +158,7 @@ function grid({ h, n, size, chunk, strides, dists, skirt, hole, material }) {
 // Unloading ramps: a short groomed ramp off the far side of each chairlift, cut into the hill where it keeps rising.
 function buildRamps(map, h, at, bump) {
   const n = map.core.n, st = map.coreSize / (n - 1), half = map.coreSize / 2, sm = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); }, bs = map.coreSize / bump.width;
-  for (const l of map.lifts) { if (l.kind !== 'chair_lift') continue; let [a, b] = [l.pts[0], l.pts.at(-1)]; const len = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / len, dz = (b[1] - a[1]) / len, y0 = at(b[0], b[1]), end = /Express/.test(l.name) ? 17 : 13;
+  for (const [l, a, b] of map.lifts.flatMap(l => l.kind !== 'chair_lift' ? [] : l.mid ? [[l, l.pts[0], l.pts[l.mid]], [l, l.pts[l.mid], l.pts.at(-1)]] : [[l, l.pts[0], l.pts.at(-1)]])) { const len = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / len, dz = (b[1] - a[1]) / len, y0 = at(b[0], b[1]), end = l.fast || /Express/.test(l.name) ? 17 : 13;
     const each = (s, off, r, f) => { const c = v => Math.round((v + half) / s - off); for (let j = c(b[1] - r); j <= c(b[1] + r); j++) for (let i = c(b[0] - r); i <= c(b[0] + r); i++) { const x = (i + off) * s - half - b[0], z = (j + off) * s - half - b[1]; f(i, j, x * dx + z * dz, -x * dz + z * dx); } };
     each(st, 0, 44, (i, j, u, v) => { const k = j * n + i, off = Math.hypot(Math.max(0, u - end, -2 - u), Math.max(0, Math.abs(v) - 6)), w = 1 - sm(off / 18), y = y0 - .07 * Math.min(end, Math.max(0, u)); if (w > 0 && h[k] > y) h[k] += (y - h[k]) * w; });
     each(bs, .5, 34, (i, j, u, v) => { const k = (j * bump.width + i) * 4; bump.data[k] *= sm((Math.hypot(u - 6, v) - 16) / 14); }); }
@@ -165,7 +169,7 @@ export function buildTerrain(map, img, treeEdge) {
   for (const k of ['core', 'mid', 'far']) { H[k] = decodeHeights(img[k], map[k]); at[k] = sampler(H[k], map[k].n, map[k + 'Size']); }
   buildRamps(map, H.core, at.core, img.bump);
   const make = (k, def, extra) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { [def]: 1 }, vertexShader: VERT, fragmentShader: FRAG,
-    uniforms: { ...U, size: { value: map[k + 'Size'] }, texN: { value: map[k].n }, slopeTex: { value: normalTexture(H[k], map[k].n, map[k + 'Size'] / (map[k].n - 1)) }, ...extra } });
+    uniforms: { ...U, size: { value: map[k + 'Size'] }, texN: { value: map[k].n }, lake: { value: map.lake ?? -999 }, treeline: { value: map.treeline ?? 1720 }, slopeTex: { value: normalTexture(H[k], map[k].n, map[k + 'Size'] / (map[k].n - 1)) }, ...extra } });
   const hole = (inner, outer) => { const c = map[outer].n - 1, s = map[outer + 'Size'] / c, a = (map[outer + 'Size'] - map[inner + 'Size']) / 2 / s; return [Math.round(a), Math.round(c - a)]; };
   const tex = o => ({ value: dataTexture(o) }), moguls = makeMoguls(), wind = makeWind(), glf = v => v.toFixed(4);
   const fine = { mogulTex: { value: moguls.tex }, windTex: { value: wind.tex }, trackTex: { value: makeTracks() }, passTex: { value: makePasses(map) } };

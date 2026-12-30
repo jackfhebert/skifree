@@ -1,14 +1,19 @@
-# Alpine Meadows: data gathered
+# Alpine Meadows: data and names
 
 Terrain, tree heights, lifts, runs and the resort boundary are downloaded with
 `pipeline/alpine.json`. The square is 4.2 km (Alpental's is 3.6 km).
 
-Open item: OpenStreetMap has nearly every run line, but few names. The names
-below were read off the resort's front side and back side trail maps
-(palisadestahoe.com, trail maps page, read December 2026). They still have to be matched to
-the lines. The map artwork itself is not used in the game.
+OpenStreetMap has nearly every run line, but few names. The names below were
+read off the resort's front side and back side trail maps (palisadestahoe.com,
+trail maps page, read December 2026) and matched to the lines in
+`pipeline/alpine.json`. The map artwork itself is not used in the game.
+[`alpine-names.png`](alpine-names.png) shows the match: orange labels are named
+places with no run line of their own.
 
-Symbols: G green, B blue, K black, KK double black.
+Matched with less certainty, to be checked by someone who skis there: D-5, D-6
+and D-8, North Peril, Lower 40 Face and Gully, Gentian Gully, High Yellow Face
+and Gully, Our Father, Robin Hood and Maid Marian, CB Chute, Sun Bowl, Big Bend
+Bowl and Keyhole, Grouse Saddle, CK Bench.
 
 **Chairs:** Summit Express, Roundhouse Express, Treeline Cirque (has a mid
 station where you can get off), Sherwood Express, Alpine Bowl, Yellow, Kangaroo,

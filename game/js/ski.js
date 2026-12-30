@@ -27,12 +27,13 @@ export function makeSkier({ map, terrain, trees, lifts, home }) {
     let best = [-1e9, 0]; for (let i = 0; i < 24; i++) { const h = i * Math.PI / 12, dx = -Math.sin(h), dz = -Math.cos(h); let sc = 0, y = H(x, z);
       for (let d = 6; d <= 90; d += 6) { const px = x + dx * d, pz = z + dz * d, n = H(px, pz), a = (y - n) / 6; if (!inside(px, pz)) { sc -= 60; break; } sc += (y - n) - (a > .85 ? (a - .85) * 60 : 0) - (trees.hit(px, pz, d < 40 ? 2.5 : 1.5) ? 14 : 0) * (1 - d / 120); y = n; } if (sc > best[0]) best = [sc, h]; } return best[1]; }
   function clearSpot(x, z) { for (let r = 0; r < 60; r += 3) for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (inside(px, pz) && steep(px, pz) < .75 && !trees.hit(px, pz, 1.5) && !walls.some(w => px > w.a && px < w.b && pz > w.c && pz < w.d)) return [px, pz]; } return [x, z]; }
-  function startAt(l) { const out = /Express/.test(l.name) ? 9.5 : 5.5, [x, z] = clearSpot(l.top.x + l.dir.x * out, l.top.z + l.dir.z * out); s.home = l; place(x, z, Math.atan2(-l.dir.x, -l.dir.z), 2.4); s.glide = 2.4; }   // off the chair on the far side, gliding down the ramp the way it was going
-  function startBase() { const l = chairs.find(c => c.name === home) || chairs[0], [x, z] = clearSpot(l.base.x - l.dir.x * 14, l.base.z - l.dir.z * 14); s.home = null; place(x, z, Math.atan2(-l.dir.x, -l.dir.z)); }
+  function startAt(l) { const out = l.fast ? 9.5 : 5.5, [x, z] = clearSpot(l.top.x + l.dir.x * out, l.top.z + l.dir.z * out); s.home = l; place(x, z, Math.atan2(-l.dir.x, -l.dir.z), 2.4); s.glide = 2.4; }   // off the chair on the far side, gliding down the ramp the way it was going
+  function startBase() { const l = chairs.find(c => c.name === home) || chairs[0], [x, z] = clearSpot(l.base.x - l.dir0.x * 14, l.base.z - l.dir0.z * 14); s.home = null; place(x, z, Math.atan2(-l.dir0.x, -l.dir0.z)); }
   const nearLift = () => { let b = null, d = 26; for (const l of chairs) { const q = Math.hypot(l.base.x - s.x, l.base.z - s.z); if (q < d) { d = q; b = l; } } return b; };
   function board(l) { const at = l.phase % l.spacing;   // the chair just leaving the station
-    l.boost = Math.max(1, l.total / 24 / l.speed); s.mode = 'lift'; s.ride = { l, s: at }; s.vx = s.vy = s.vz = 0; s.h = Math.atan2(-l.dir.x, -l.dir.z); s.crashT = 0; }
-  function unload() { const l = s.ride.l; l.boost = 1; startAt(l); s.arrivals++; }
+    l.boost = Math.max(1, l.total / 24 / l.speed); s.mode = 'lift'; s.ride = { l, s: at }; s.vx = s.vy = s.vz = 0; s.h = Math.atan2(-l.dir0.x, -l.dir0.z); s.crashT = 0; }
+  const midStop = () => { const r = s.ride, m = r?.l.stop; return m && r.s > m.at * .45 && r.s < m.at - 2 ? m : null; };   // close enough to choose the mid station
+  function unload() { const l = s.ride.l, m = midStop(); l.boost = 1; startAt(m || l); s.arrivals++; }
   function leaveLift() { if (s.ride) s.ride.l.boost = 1; s.ride = null; if (s.mode === 'lift') s.mode = 'ski'; }
   function crash(kind) { if (s.mode === 'crash') return; s.mode = 'crash'; s.crashT = 0; s.crashes++; const L = CRASH_LINES[kind]; say(L[s.crashes % L.length], 'crash'); }
 
@@ -87,13 +88,14 @@ export function makeSkier({ map, terrain, trees, lifts, home }) {
   }
   let acc = 0;
   function step(dt, input) {
-    if (s.mode === 'lift') { const r = s.ride; r.s += dt * r.l.speed * r.l.boost; if (r.s >= r.l.total - 3) unload(); return; }
+    if (s.mode === 'lift') { const r = s.ride; r.s += dt * r.l.speed * r.l.boost; const d = r.l.dirAt(r.s); s.h = Math.atan2(-d.x, -d.z); if (r.s >= r.l.total - 3) unload(); return; }
     s.pushing = input.go; acc += dt; const y0 = s.y; let i = input; while (acc >= STEP) { sub(STEP, i); acc -= STEP; if (i.hop) i = { ...i, hop: false }; if (s.mode === 'lift') return; }
     turns.update(dt); s.speed = Math.hypot(s.vx, s.vz, s.grounded ? s.g[0] * s.vx + s.g[1] * s.vz : s.vy); if (s.mode === 'ski') { s.top = Math.max(s.top, s.speed); s.drop += Math.max(0, y0 - s.y); }
   }
   const segs = map.runs.filter(r => r.name && r.diff);
   function runAt(prev) {   // the run line you are closest to, with a little stickiness so names do not flicker
-    let best = null, bd = 32; for (const r of segs) { let d = 1e9; if (r.area) { if (inside(s.x, s.z, r.pts)) d = 18; } else for (let i = 1; i < r.pts.length; i++) { const [ax, az] = r.pts[i - 1], dx = r.pts[i][0] - ax, dz = r.pts[i][1] - az, t = clamp(((s.x - ax) * dx + (s.z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); d = Math.min(d, Math.hypot(s.x - ax - dx * t, s.z - az - dz * t)); } if (prev && r.name === prev.name) d -= 7; if (d < bd) { bd = d; best = r; } } return best; }
+    let best = null, bd = 32; for (const r of segs) { let d = 1e9; if (r.area) { if (inside(s.x, s.z, r.pts)) d = 18; } else for (let i = 1; i < r.pts.length; i++) { const [ax, az] = r.pts[i - 1], dx = r.pts[i][0] - ax, dz = r.pts[i][1] - az, t = clamp(((s.x - ax) * dx + (s.z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); d = Math.min(d, Math.hypot(s.x - ax - dx * t, s.z - az - dz * t)); } if (prev && r.name === prev.name) d -= 7; if (d < bd) { bd = d; best = r; } }
+    if (!best) for (const p of map.spots || []) { const d = Math.hypot(s.x - p.p[0], s.z - p.p[1]) - (prev?.name === p.name ? 10 : 0); if (d < 85 && (!best || d < bd)) { bd = d; best = p; } } return best; }
   startBase();
-  return { s, step, place, startAt, startBase, nearLift, board, unload, leaveLift, runAt, chairs, inside, crash, bestWay };
+  return { s, step, place, startAt, startBase, nearLift, midStop, board, unload, leaveLift, runAt, chairs, inside, crash, bestWay };
 }

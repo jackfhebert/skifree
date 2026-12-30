@@ -43,7 +43,7 @@ export function buildTrees(map, img, terrain, edge) {
   const cells = new Map(), size = 150, group = new THREE.Group(), R = rng(11), C = map.coreSize / 2;
   const add = (x, z, h, lit) => { const k = Math.floor(x / size) + ',' + Math.floor(z / size); if (!cells.has(k)) cells.set(k, []); const s = R(); cells.get(k).push(x, terrain.height(x, z) - .4, z, h, Math.min(4.2, Math.max(1, h * (.125 + .06 * R()))), s, lit); };
   const d = img.trees.data, px = i => { const a = i * 6, q = b => d[((a + b) / 3 | 0) * 4 + (a + b) % 3]; return [q(0) * 256 + q(1), q(2) * 256 + q(3), q(4), q(5)]; };
-  for (let i = 0; i < map.trees; i++) { const [x, z, h, l] = px(i); add(x / 18 - C, z / 18 - C, h / 5, l / 255); }
+  for (let i = 0; i < map.trees; i++) { const [x, z, h, l] = px(i); add(x / (map.treeScale || 18) - C, z / (map.treeScale || 18) - C, h / 5, l / 255); }
   const m = img.midTex, W = m.width, cs = map.midSize / W;
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     const x = i * cs - map.midSize / 2, z = j * cs - map.midSize / 2; if (Math.max(Math.abs(x + 6), Math.abs(z + 6)) > edge || (x >= -C && x < C && z >= -C && z < C)) continue;

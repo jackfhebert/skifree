@@ -25,6 +25,14 @@ export const MOUNTAINS = {
       ['Top of Central Express', down(C, 40, 14, 16), on(C.base.x, C.base.z, 40)],
       ['Top of Silver Fir', down(F, 40, 14, 16), on(F.base.x, F.base.z, 40)],
       ['Mt. Rainier', by(C, 60, -160, 420), V(map.places.rainier[0], 3000, map.places.rainier[1])]]; } },
+  alpine: { name: 'Alpine Meadows', blurb: 'Big bowls above Lake Tahoe. 11 chairlifts', data: 'alpine', home: 'Roundhouse Express', bases: { 'Roundhouse Express': 'Base' }, starts: ['Summit Express', 'Roundhouse Express', 'Treeline Cirque', 'Sherwood Express', 'Alpine Bowl', 'Scott', 'Lakeview', 'Kangaroo'],
+    views({ map, V, on, by, down, L }) { const [lx, lz] = map.places.lodge, S = L['Summit Express'], R = L['Roundhouse Express'], K = L['Lakeview'], W = L['Sherwood Express'], C = L['Scott']; return [
+      ['Parking lot', on(...map.places.lot, 8), on(R.top.x, R.top.z, 60)],
+      ['Trail map view', on(lx - 60, lz - 900, 760), on(R.top.x + 150, R.top.z, 0)],
+      ['Top of Summit', down(S, 40, 14, 16), on(lx, lz, 40)],
+      ['Back side', on(W.base.x + 350, W.base.z + 450, 420), on(W.top.x, W.top.z, 0)],
+      ['Top of Scott', down(C, 30, 14, 14), on(lx, lz, 40)],
+      ['Lake Tahoe', by(K, -60, 10, 40), V(12000, 1900, K.top.z + 2500)]]; } },
 };
 // Pick from the address (#west) or the main screen. "Change mountain" comes back here.
 export function choose() {

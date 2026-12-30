@@ -11,7 +11,7 @@ export function makeSigns({ guide, ski, terrain, cam, shape, visible }) {
   const pick = (l, by) => { goal = l; picked = by; t = 0; };
   function arrive(l) {   // just off the lift
     top = { x: S.x, z: S.z }; pick(null, false); const from = Math.atan2(-l.dir.x, -l.dir.z);
-    box.firstElementChild.textContent = `Top of ${short(l)}`;
+    box.firstElementChild.textContent = l.stop === true ? short(l) : `Top of ${short(l)}`;
     list = guide.signs(l, S.x, S.z).map(o => ({ ...o, a: turn(o.x, o.z, from) })).sort((a, b) => a.a - b.a);
     row.replaceChildren(...list.map(o => { const e = o.e = document.createElement(o.lift ? 'button' : 'div'); e.className = 'sign' + (o.lift ? ' to' : ''); e.innerHTML = ARROW + '<b></b><i></i><u></u>'; e.querySelector('b').textContent = o.title.replace(' Express', '');
       const how = o.lift ? o.run?.name || feet(o.far) : ''; e.querySelector('u').textContent = how; e.querySelector('i').className = shape[o.run?.diff] || ''; if (!o.run?.diff) e.querySelector('i').hidden = true; if (o.lift) e.onclick = () => { pick(o.lift, true); clear(); $('view').focus(); }; return e; }));

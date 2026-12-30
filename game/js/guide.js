@@ -1,18 +1,19 @@
 // Finds the way: joins the real runs into a network, so any spot knows how to ski to each lift.
-const HARD = { novice: 1, easy: 1, intermediate: 1.1, advanced: 1.7, expert: 2.4, extreme: 3 };
+const HARD = { novice: 1, easy: 1, intermediate: 1.1, advanced: 2.2, expert: 6, extreme: 8 };   // take the easier way home when there is one
 
 export function makeGuide({ map, terrain, chairs, inside, bases }) {
   const H = terrain.base, N = [], grid = new Map(), CELL = 30, key = (x, z) => Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
-  for (const r of map.runs) { if (r.area || r.pts.filter(p => inside(...p)).length < r.pts.length * .8) continue; let prev = null;
+  for (const r of [...map.runs, ...(map.links || []).map(l => ({ name: '', ...l }))]) { if (r.area || r.pts.filter(p => inside(...p)).length < r.pts.length * .8) continue; let prev = null;
     for (let i = 0; i < r.pts.length; i++) { const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1] || r.pts[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 10));
       for (let k = 0; k < (i === r.pts.length - 1 ? 1 : n); k++) { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n, a = { id: N.length, x, z, y: H(x, z), r, first: !prev, into: [] }; N.push(a); (grid.get(key(x, z)) || grid.set(key(x, z), []).get(key(x, z))).push(a); if (prev) prev.after = a; prev = a; } } }
   const near = (x, z, d, f) => { const c = Math.ceil(d / CELL), gx = Math.floor(x / CELL), gz = Math.floor(z / CELL); for (let i = -c; i <= c; i++) for (let j = -c; j <= c; j++) for (const n of grid.get((gx + i) + ',' + (gz + j)) || []) { const q = Math.hypot(n.x - x, n.z - z); if (q <= d) f(n, q); } };
   const link = (a, b, d, w) => { const up = Math.max(0, b.y - a.y); if (up > 2 + d * .25) return; b.into.push([a, d * w + up * 12, Math.max(0, up - d * .08)]); };   // a to b, climbing is slow
-  for (const a of N) { const w = HARD[a.r.diff] || 1.3; if (a.after) { const d = Math.hypot(a.after.x - a.x, a.after.z - a.z); link(a, a.after, d, w); link(a.after, a, d, w * 1.2); } near(a.x, a.z, a.after ? 24 : 72, (b, d) => { if (b.r !== a.r) link(a, b, d + 2, 1.6); }); }
-  // neighbouring lifts on the flat: you can skate from one to the next
   const cross = (a, b, c, d) => { const s = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); return s(a, b, c) !== s(a, b, d) && s(c, d, a) !== s(c, d, b); };
   const blocked = (a, b) => map.buildings.some(w => { const cx = w.pts[0][0], cz = w.pts[0][1]; if (Math.hypot(cx - (a.x + b.x) / 2, cz - (a.z + b.z) / 2) > 400) return false; return w.pts.some((p, i) => [0, 3, -3].some(o => { const l = Math.hypot(b.x - a.x, b.z - a.z) || 1, ox = -(b.z - a.z) / l * o, oz = (b.x - a.x) / l * o; return cross([a.x + ox, a.z + oz], [b.x + ox, b.z + oz], p, w.pts[(i + 1) % w.pts.length]); })); });   // room for a skier either side
-  const flat = { name: '', diff: 'easy' }, stops = chairs.map(l => { const a = { id: N.length, x: l.base.x, z: l.base.z, y: H(l.base.x, l.base.z), r: flat, into: [] }; N.push(a); near(a.x, a.z, 60, (b, d) => { link(a, b, d + 2, 1.6); link(b, a, d + 2, 1.6); }); (grid.get(key(a.x, a.z)) || grid.set(key(a.x, a.z), []).get(key(a.x, a.z))).push(a); return a; });
+  const by = new Set(); for (const w of map.buildings) for (const [x, z] of w.pts) for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) by.add(key(x + i * CELL, z + j * CELL));   // cells with a building nearby
+  for (const a of N) { const w = HARD[a.r.diff] || 1.3; if (a.after) { const d = Math.hypot(a.after.x - a.x, a.after.z - a.z); link(a, a.after, d, w); link(a.after, a, d, w * 1.2); } near(a.x, a.z, a.after ? 24 : 72, (b, d) => { if (b.r !== a.r && !(d > 4 && by.has(key(a.x, a.z)) && blocked(a, b))) link(a, b, d + 2, 1.6); }); }
+  // neighbouring lifts on the flat: you can skate from one to the next
+  const flat = { name: '', diff: 'easy' }, stops = chairs.map(l => { const a = { id: N.length, x: l.base.x, z: l.base.z, y: H(l.base.x, l.base.z), r: flat, into: [] }; N.push(a); near(a.x, a.z, 60, (b, d) => { if (blocked(a, b)) return; link(a, b, d + 2, 1.6); link(b, a, d + 2, 1.6); }); (grid.get(key(a.x, a.z)) || grid.set(key(a.x, a.z), []).get(key(a.x, a.z))).push(a); return a; });
   const add = (x, z) => { const n = { id: N.length, x, z, y: H(x, z), r: flat, into: [] }; N.push(n); (grid.get(key(x, z)) || grid.set(key(x, z), []).get(key(x, z))).push(n); return n; };
   const walk = (a, b) => { const n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / 12)); let p = a; for (let i = 1; i <= n; i++) { const q = i === n ? b : add(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n); link(p, q, Math.hypot(q.x - p.x, q.z - p.z), 1.6); p = q; } };   // a step every 12 m
   for (const a of stops) for (const b of stops) { const d = Math.hypot(a.x - b.x, a.z - b.z); if (a === b || d > 260 || b.y - a.y > 9) continue; if (!blocked(a, b)) { walk(a, b); continue; }

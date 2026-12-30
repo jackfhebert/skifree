@@ -34,16 +34,21 @@ E = json.load(open(f'{RAW}/osm.json'))['elements']
 def pts(x): return [loc(p['lon'], p['lat']) for p in x['geometry']]
 r1 = lambda P: [[round(a, 1), round(b, 1)] for a, b in P]
 inside = lambda P: any(abs(a) < H-20 and abs(b) < H-20 for a, b in P)
-lifts, runs, blds, roads, lots = [], [], [], [], []
+lifts, runs, blds, roads, lots = [], [], [], [], []; NM = C.get('names', {}); LX = C.get('lifts', {})
 for x in E:
     t = x['tags']
     if x['type'] != 'way': continue
     P = pts(x)
     if t.get('aerialway') in ('chair_lift', 'magic_carpet', 'gondola') and inside(P):
         if at(core, 2, H, *P[0]) > at(core, 2, H, *P[-1]): P = P[::-1]
-        lifts.append(dict(name=t.get('name', ''), kind=t['aerialway'], seats=int(t.get('aerialway:occupancy', 2)), pts=r1(P)))
+        if t['aerialway'] == 'gondola':                  # may run on past the edge of the detailed terrain: keep the near part
+            g = LineString(P).intersection(box(-H+20, -H+20, H-20, H-20)); g = max(getattr(g, 'geoms', [g]), key=lambda q: q.length); P = list(g.coords)
+        o = dict(LX.get(t.get('name'), {}))
+        if o.get('mid'): turn = lambda i: abs(math.remainder(math.atan2(P[i+1][1]-P[i][1], P[i+1][0]-P[i][0])-math.atan2(P[i][1]-P[i-1][1], P[i][0]-P[i-1][0]), math.tau)); o['mid'] = max(range(1, len(P)-1), key=turn)   # the mid station is where the line bends
+        lifts.append(dict(name=t.get('name', ''), kind=t['aerialway'], seats=int(t.get('aerialway:occupancy', 2)), pts=r1(P)) | o)
     elif (t.get('piste:type') == 'downhill' or t.get('piste:type') == 'skitour' and t.get('name') == 'Lower Return to Lifts') and inside(P):   # the back bowls' way home is mapped as a tour track
-        runs.append(dict(name=t.get('name', ''), diff=t.get('piste:difficulty', ''), area=t.get('area') == 'yes', back=t.get('piste:grooming') == 'backcountry', bumps=t.get('piste:grooming') == 'mogul', pts=r1(P)))
+        nm, df = NM.get('runs', {}).get(str(x['id']), (t.get('name', ''), t.get('piste:difficulty', '')))
+        runs.append(dict(name=nm, diff=df, area=t.get('area') == 'yes' or x['id'] in NM.get('areas', []), back=t.get('piste:grooming') == 'backcountry', bumps=t.get('piste:grooming') == 'mogul', pts=r1(P)))
     elif 'building' in t and inside(P):
         A = abs(sum(P[i][0]*P[i-1][1]-P[i-1][0]*P[i][1] for i in range(len(P))))/2
         if A < 12: continue
@@ -63,6 +68,7 @@ area = unary_union([area] + [LineString(r['pts']).buffer(22) for r in runs if r[
 area = Polygon(area.exterior).simplify(1.5); print(f'boundary grew {100 * (area.area / a0 - 1):.1f}% for the return track')
 far_out = [r for r in runs if len(r['pts']) > 1 and LineString(r['pts']).intersection(area).length < .9*LineString(r['pts']).length]
 gone = {r['name'] for r in far_out if r['name']}; runs = [r for r in runs if not any(r is q for q in far_out)]; print('outside boundary:', sorted(gone)); meta['boundary'] = r1(area.exterior.coords[:-1])
+paths = unary_union([LineString(r['pts']) for r in runs if not r['area']]); blds = [b for b in blds if b['name'] or Polygon(b['pts']).area > 60 or Polygon(b['pts']).distance(paths) > 3.5]   # little sheds a trail would run into
 def raster(f, s=1.0):
     im = Image.new('L', (int(N*s), int(N*s))); f(ImageDraw.Draw(im), lambda P: [((a+H)*s, (b+H)*s) for a, b in P]); return np.asarray(im)
 plow = raster(lambda d, q: ([d.line(q(P), 255, w, joint='curve') for P, w in roads], [d.polygon(q(P), 255) for P in lots])) > 0
@@ -78,7 +84,7 @@ for sel, w in ((('easy', 'novice', 'intermediate'), 8), (('advanced', 'expert'),
 chm[clear] = 0
 sm = nd.gaussian_filter(chm, .7); pk = (sm == nd.maximum_filter(sm, 5)) & (sm > 3)
 iy, ix = np.nonzero(pk); ht = sm[iy, ix]*1.05
-nir = tifffile.imread(f'{RAW}/naip_core.tif').astype('f4'); lum = nir[..., :3].mean(-1)
+nir = tifffile.imread(f'{RAW}/naip_core.tif').astype('f4'); nir = nir if len(nir) == N//2 else nd.zoom(nir, (N/2/len(nir), N/2/len(nir), 1), order=1); lum = nir[..., :3].mean(-1)
 ndvi = (nir[..., 3]-nir[..., 0])/(nir[..., 3]+nir[..., 0]+1)
 dark = nd.gaussian_filter(((lum < 72) & (ndvi > .12)).astype('f4'), 5); have = nd.gaussian_filter((chm > 6).astype('f4'), 14)[::2, ::2]
 miss = (dark > .62) & (have < .12); my, mx = np.nonzero(miss)
@@ -114,7 +120,8 @@ tree = horizon(surf, 1, 100)
 shade = np.minimum(np.clip(1-(terr-ground-.6)/4, 0, 1), 1-np.clip((tree-ground-.4)/.8, 0, 1))
 shade = nd.gaussian_filter(shade.astype('f4'), .7)
 dens = np.zeros((N//2, N//2), 'f4'); np.add.at(dens, (iy//2, ix//2), (rad*rad*3.1/4).astype('f4')); dens = np.clip(nd.gaussian_filter(dens, 3.5)*1.3, 0, 1)
-Image.fromarray((shade*255).astype('u1')).convert('RGB').save(f'{OUT}/core_shade.webp', quality=72, method=6)
+im = Image.fromarray((shade*255).astype('u1')).convert('RGB'); im = im if N <= 4096 else im.resize((4096, 4096), Image.LANCZOS)   # some phones stop at 4096
+im.save(f'{OUT}/core_shade.webp', quality=72, method=6)
 
 # ---- skied-out width: near a run line and clear of trees
 def rmask(sel, w): return raster(lambda d, q: [d.polygon(q([tuple(p) for p in r['pts']]), 255) if r['area'] else d.line(q([tuple(p) for p in r['pts']]), 255, w, joint='curve') for r in runs if sel(r)], .5) > 0
@@ -134,9 +141,30 @@ Image.fromarray(np.dstack([nd.gaussian_filter(ms, .6)*255, forest*255, np.zeros_
 
 lit = np.clip(1-(terr[iy, ix]-ground[iy, ix]-ht*.6)/6, 0, 1)
 o = np.lexsort((ix//150, iy//150)); q = lambda a: np.round(a).astype('u2')
-X, Z = q((tx+H)*18), q((tz+H)*18); B = np.stack([X >> 8, X & 255, Z >> 8, Z & 255, q(ht*5), q(lit*255)], 1).astype('u1')[o]
+ts = min(18, 65535//N); X, Z = q((tx+H)*ts), q((tz+H)*ts); B = np.stack([X >> 8, X & 255, Z >> 8, Z & 255, q(ht*5), q(lit*255)], 1).astype('u1')[o]
 w = 1024; rows = -(-len(B)*2//w); buf = np.zeros(w*rows*3, 'u1'); buf[:B.size] = B.ravel(); Image.fromarray(buf.reshape(rows, w, 3)).save(f'{OUT}/trees.png', optimize=True)
-meta.update(trees=len(B), lifts=lifts, runs=runs, buildings=blds, peaks=peaks)
+meta.update({k: C[k] for k in ('treeline', 'lake') if k in C}); meta.update(treeScale=ts, spots=[dict(name=a, diff=b, p=[x, z]) for a, b, x, z in NM.get('spots', [])], trees=len(B), lifts=lifts, runs=runs, buildings=blds, peaks=peaks)
+# ---- ways out: some bowls are mapped without the slope below them. From each loose end, find the natural line down to the nearest run or lift
+def ways_out():
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import dijkstra
+    s = 10; n = N//s; g = (np.arange(n)+.5)*s-H; X, Y = np.meshgrid(g, g); z = at(core, 2, H, X, Y).astype('f4')
+    ok = np.asarray(Image.fromarray((raster(lambda d, q: d.polygon(q(area.buffer(-14).exterior.coords), 255)) > 0).astype('u1')*255).resize((n, n), Image.NEAREST)) > 0
+    ok &= ~(nd.maximum_filter(bmask, 9)[s//2::s, s//2::s][:n, :n]); wood = nd.zoom(dens, n/dens.shape[0], order=1)[:n, :n]; R, C_, V = [], [], []; ids = np.arange(n*n).reshape(n, n)
+    for a, b in ((0, 1), (1, 0), (1, 1), (1, -1), (0, -1), (-1, 0), (-1, -1), (-1, 1), (1, 2), (2, 1), (-1, 2), (2, -1), (1, -2), (-2, 1), (-1, -2), (-2, -1)):
+        f = (slice(max(0, -a), n-max(0, a)), slice(max(0, -b), n-max(0, b))); t = (slice(max(0, a), n+min(0, a)), slice(max(0, b), n+min(0, b))); L = math.hypot(a, b)*s; drop = (z[f]-z[t])/L
+        w = L*(1+4*wood[t]+np.where(drop < .02, 6+80*np.maximum(0, .02-drop), 0)+np.where(drop > .8, 12, 0)); m = ok[f] & ok[t]; R.append(ids[t][m]); C_.append(ids[f][m]); V.append(w[m])   # edges stored backwards, from the goal up
+    cell = lambda x, y: min(n-1, max(0, int((y+H)//s)))*n+min(n-1, max(0, int((x+H)//s)))
+    good = [r for r in runs if r['diff'] in ('easy', 'novice', 'intermediate')]; goal = {cell(*p) for r in good for p in LineString(r['pts']).segmentize(8).coords} | {cell(*l['pts'][0]) for l in lifts if l['kind'] == 'chair_lift'}
+    cost, prev, _ = dijkstra(coo_matrix((np.concatenate(V), (np.concatenate(R), np.concatenate(C_))), shape=(n*n, n*n)).tocsr(), indices=sorted(goal), return_predecessors=True, min_only=True); out = []
+    ends = [(r['pts'][-1], r['diff']) for r in runs if not r['area'] and r['diff'] not in ('easy', 'novice', 'intermediate')] + [((x, y), d) for _, d, x, y in NM.get('spots', [])]
+    for e, df in ends:
+        i = cell(*e)
+        if i in goal or not np.isfinite(cost[i]): continue
+        P = [tuple(e)]
+        while i not in goal: i = int(prev[i]); P.append((float(g[i % n]), float(g[i//n])))
+        if len(P) > 3: out.append(dict(diff='expert' if df in ('expert', 'extreme') else 'advanced', pts=r1(LineString(P).simplify(4).coords)))
+    return out
+if C.get('ways_out'): meta['links'] = ways_out(); print('ways out', len(meta['links']), 'longest', max(round(LineString(p['pts']).length) for p in meta['links']))
 meta['places'] = {k: r1([loc(b, a)])[0] for k, (a, b) in C.get('places', {}).items()}
 json.dump(meta, open(f'{OUT}/map.json', 'w'), separators=(',', ':'))
 print('lifts', [(l['name'], len(l['pts'])) for l in lifts], 'runs', len(runs), 'buildings', len(blds), 'peaks', len(peaks))
