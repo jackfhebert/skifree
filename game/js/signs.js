@@ -11,10 +11,10 @@ export function makeSigns({ guide, ski, terrain, cam, shape, visible }) {
   const pick = (l, by) => { goal = l; picked = by; t = 0; };
   function arrive(l) {   // just off the lift
     top = { x: S.x, z: S.z }; pick(null, false); const from = Math.atan2(-l.dir.x, -l.dir.z);
-    box.firstElementChild.textContent = `Top of ${short(l)}. Which way?`;
+    box.firstElementChild.textContent = `Top of ${short(l)}`;
     list = guide.signs(l, S.x, S.z).map(o => ({ ...o, a: turn(o.x, o.z, from) })).sort((a, b) => a.a - b.a);
-    row.replaceChildren(...list.map(o => { const e = o.e = document.createElement(o.lift ? 'button' : 'div'); e.className = 'sign' + (o.lift ? ' to' : ''); e.innerHTML = ARROW + '<span><small></small><b></b><em><i></i><u></u></em></span>'; e.querySelector('b').textContent = o.title.replace(' Express', '');
-      const how = o.lift ? o.run?.name ? `on ${o.run.name}` : feet(o.far) : ''; e.querySelector('u').textContent = how; e.querySelector('i').className = shape[o.run?.diff] || ''; if (!o.run?.diff) e.querySelector('i').hidden = true; if (o.lift) e.onclick = () => { pick(o.lift, true); $('view').focus(); }; return e; }));
+    row.replaceChildren(...list.map(o => { const e = o.e = document.createElement(o.lift ? 'button' : 'div'); e.className = 'sign' + (o.lift ? ' to' : ''); e.innerHTML = ARROW + '<b></b><i></i><u></u>'; e.querySelector('b').textContent = o.title.replace(' Express', '');
+      const how = o.lift ? o.run?.name || feet(o.far) : ''; e.querySelector('u').textContent = how; e.querySelector('i').className = shape[o.run?.diff] || ''; if (!o.run?.diff) e.querySelector('i').hidden = true; if (o.lift) e.onclick = () => { pick(o.lift, true); clear(); $('view').focus(); }; return e; }));
   }
   const clear = () => { top = null; };
   const choices = () => ski.chairs.map(l => [l, guide.route(l, S.x, S.z, S.y)]).filter(q => q[1]).sort((a, b) => a[1].far - b[1].far).map(q => q[0]);
@@ -27,9 +27,9 @@ export function makeSigns({ guide, ski, terrain, cam, shape, visible }) {
     if (skiing && (t -= dt) < 0) { t = .25; way = goal && guide.route(goal, S.x, S.z, S.y);
       if (goal && way && way.far < 26) { picked = false; }                       // arrived: go back to suggesting
       if (!picked || !way) { picked = false; const n = guide.nearest(S.x, S.z, S.y); if (n && n !== goal) { const r = guide.route(n, S.x, S.z, S.y); if (!way || r.cost < way.cost - 40) { goal = n; way = r; } } if (!n && !way) goal = null; } }
-    if (top && Math.hypot(S.x - top.x, S.z - top.z) > 55) clear();
+    if (top && Math.hypot(S.x - top.x, S.z - top.z) > 16) clear();   // clear the view once you set off
     box.hidden = !(skiing && top && list.length); $('hud').classList.toggle('choosing', !box.hidden); chip.hidden = !(skiing && box.hidden && goal && way && !ski.nearLift());
-    if (!box.hidden) for (const o of list) { const a = turn(o.x, o.z, yaw); o.e.firstChild.style.transform = `rotate(${a}rad)`; o.e.querySelector('small').textContent = words(a); o.e.classList.toggle('on', picked && o.lift === goal); }
+    if (!box.hidden) for (const o of list) { const a = turn(o.x, o.z, yaw); o.e.firstChild.style.transform = `rotate(${a}rad)`; const w = words(a); if (o.w !== w) { o.w = w; o.e.setAttribute('aria-label', `${w}: ${o.title}`); o.e.title = w; } }
     if (!chip.hidden) { chip.querySelector('svg').style.transform = `rotate(${turn(way.x, way.z, yaw)}rad)`; chip.querySelector('b').textContent = `${short(goal)} lift`; chip.querySelector('i').textContent = feet(way.far); }
     // markers stand over the lift bases; the one you are heading for shows even behind trees
     const used = []; for (const m of marks) m.d = Math.hypot(m.p.x - S.x, m.p.z - S.z);

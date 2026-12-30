@@ -32,7 +32,7 @@ export function makeGuide({ map, terrain, chairs, inside }) {
   function signs(l, x, z) {
     const y = H(x, z), out = [], used = new Set(), home = chairs.find(c => c.name === HOME) || chairs[0];
     for (const c of chairs) { const isHome = c === home, higher = c !== l && H(c.top.x, c.top.z) > H(l.top.x, l.top.z) + 40; if (!isHome && !higher && c !== l) continue; if (!isHome && Math.hypot(c.base.x - home.base.x, c.base.z - home.base.z) < 150) continue;
-      const r = route(c, x, z, y); if (r) { out.push({ lift: c, title: isHome ? 'Down to the base' : c === l ? `${c.name} lift again` : `Next lift up: ${c.name}`, run: r.run, x: r.x, z: r.z, far: r.far, rank: isHome || higher ? 0 : 2 }); if (r.run) used.add(r.run.name); } }
+      const r = route(c, x, z, y); if (r) { out.push({ lift: c, title: isHome ? 'Base' : c === l ? `${c.name} lift again` : `${c.name} lift`, run: r.run, x: r.x, z: r.z, far: r.far, rank: isHome || higher ? 0 : 2 }); if (r.run) used.add(r.run.name); } }
     const starts = []; near(x, z, 100, (n, d) => { if (n.first && n.r.name && n.r.diff && n.y < y + 4) starts.push([d, n]); });
     for (const [, n] of starts.sort((a, b) => a[0] - b[0])) { if (used.has(n.r.name)) continue; used.add(n.r.name); let e = n; while (e.after && Math.hypot(e.x - x, e.z - z) < 40) e = e.after; out.push({ lift: null, title: n.r.name, run: n.r, x: e.x, z: e.z, rank: 1 }); }
     return out.sort((a, b) => a.rank - b.rank).slice(0, 4);
