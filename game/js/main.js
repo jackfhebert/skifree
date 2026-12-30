@@ -87,7 +87,16 @@ async function start() {
   function begin(i) { setMode('ski'); ski.leaveLift(); STARTS[i][1](); rider.clearTracks(); snap = true; mark($('starts').children[i]); cv.focus(); }
   STARTS.forEach(([n], i) => { const b = document.createElement('button'), k = document.createElement('kbd'); k.textContent = i + 1; b.append(k, n); b.onclick = () => begin(i); $('starts').append(b); });
   function setMode(m) { if (m === mode) return; mode = m; tween = ride = null; vel.set(0, 0, 0); keys.clear(); if (m === 'ski') snap = true; else { U.focus.value.w = 0; ski.leaveLift(); yaw.p = Math.max(-.6, cam.rotation.x); yaw.y = cam.rotation.y; } mark(); document.body.dataset.mode = m; rider.objects.forEach(o => o.visible = m === 'ski'); $('mode').lastChild.textContent = m === 'ski' ? 'Fly around' : 'Back to skiing'; }
-  const setColor = i => { color = (i + JACKETS.length) % JACKETS.length; rider.jacket(JACKETS[color]); try { localStorage.jacket = color; } catch {} };
+  // each jacket color keeps its own jar of sprinkles, so two skiers can share a computer
+  let jars = {}, shown = 0, awardId = 0, counted = 0; try { jars = JSON.parse(localStorage.sprinkles || '{}') || {}; } catch {}
+  const jar = () => +jars[JACKETS[color]] || 0, showJar = () => { $('jar').textContent = jar().toLocaleString('en-US'); $('hud').style.setProperty('--jacket', JACKETS[color]); };
+  function award(a) {
+    jars[JACKETS[color]] = jar() + S.sprinkles - counted; counted = S.sprinkles; try { localStorage.sprinkles = JSON.stringify(jars); } catch {} showJar(); rider.sprinkle(S, a.n);
+    const e = document.createElement('div'); e.className = 'pop'; e.textContent = '+' + a.n; e.style.fontSize = 26 + Math.sqrt(a.n) * 5.5 + 'px'; e.style.left = 50 + (shown++ % 2 ? 9 : -9) + '%'; $('hud').append(e); setTimeout(() => e.remove(), 1300);
+    $('last').textContent = a.n; if (a.n >= 100) flash('Perfect turn!'); else if (a.n >= 70) flash('Steep and smooth!');
+  }
+  const flash = t => { msgT = 1.8; $('msg').textContent = t; $('msg').className = 'note'; };
+  const setColor = i => { color = (i + JACKETS.length) % JACKETS.length; showJar(); rider.jacket(JACKETS[color]); try { localStorage.jacket = color; } catch {} };
   let saved = 0; try { saved = +localStorage.jacket || 0; } catch {} setColor(saved);
   $('mode').onclick = () => { setMode(mode === 'ski' ? 'fly' : 'ski'); cv.focus(); }; $('jacket').onclick = () => { setColor(color + 1); cv.focus(); };
   const useLift = () => { if (S.mode === 'lift') return ski.unload(), snap = true; const l = S.mode === 'ski' && ski.nearLift(); if (l) { ski.board(l); mark(); } };
@@ -113,6 +122,7 @@ async function start() {
     $('speed').textContent = Math.round(S.speed * 2.23694); $('drop').textContent = Math.round(S.drop * 3.28084).toLocaleString('en-US'); $('best').textContent = Math.round(S.top * 2.23694); $('crashes').textContent = S.crashes; $('crashword').textContent = S.crashes === 1 ? 'crash' : 'crashes';
     if ((runT -= dt) < 0) { runT = .2; const r = S.mode === 'ski' ? ski.runAt(run) : null; if (r !== run) { run = r; $('run').hidden = !r; if (r) { $('run').lastElementChild.textContent = r.name; $('run').firstElementChild.className = SHAPE[r.diff] || 'orange'; } }
       const l = S.mode === 'ski' && ski.nearLift(); $('prompt').hidden = !(l || S.mode === 'lift'); $('prompt').lastElementChild.textContent = S.mode === 'lift' ? `Riding ${S.ride.l.name}. Skip to the top` : l ? `Ride ${l.name}` : ''; }
+    if (S.award && S.award.id !== awardId) { awardId = S.award.id; award(S.award); }
     if (S.msg && S.msg.id !== msgId) { msgId = S.msg.id; msgT = S.msg.kind === 'crash' ? 2.6 : 2; $('msg').textContent = S.msg.text; $('msg').className = S.msg.kind; } msgT -= dt; $('msg').hidden = msgT <= 0;
   }
 

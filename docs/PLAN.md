@@ -64,6 +64,8 @@ Crashes are funny and short. Boundary ropes turn you back.
 - A trail map that starts blank and fills in as runs are skied.
 - "Meet me at...": get to a named lift or run, with hints that fade over time.
 - "Where am I?": dropped somewhere, look around, click the spot on the map.
+- Turns earn sprinkles: 1 for an easy turn, up to 100 for a round, controlled turn on
+  truly steep ground. Straight-lining, wiggling and circling earn nothing. (Built.)
 - The yeti chases anyone who dawdles, and hides at real landmarks to be found.
 
 ## Build order

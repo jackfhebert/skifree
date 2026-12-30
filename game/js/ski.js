@@ -1,5 +1,6 @@
 // Skiing: physics, crashes, lifts and the boundary. No drawing here, so it can be tested on its own.
 // Heading 0 faces north (-z) and grows to the left, the same as the camera.
+import { makeTurns } from './turns.js';
 const G = 9.81, STEP = 1 / 120;
 export const CRASH_LINES = {
   tree: ['Tree 1, you 0', 'You hugged a tree', 'The tree did not move', 'Tree says hi'],
@@ -16,10 +17,11 @@ export function makeSkier({ map, terrain, trees, lifts }) {
   const slope = (x, z, r = 2.2) => [(H(x + r, z) - H(x - r, z)) / (2 * r), (H(x, z + r) - H(x, z - r)) / (2 * r)];
   const steep = (x, z) => Math.hypot(...slope(x, z, 3));
 
-  const s = { mode: 'ski', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, h: 0, turn: 0, brake: 0, tuck: 0, air: 0, slip: 0, crashT: 0, spin: 0, safe: 0, ride: null, msg: null, speed: 0, drop: 0, top: 0, crashes: 0, home: null, g: [0, 0] };
+  const s = { mode: 'ski', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, h: 0, turn: 0, brake: 0, tuck: 0, air: 0, slip: 0, crashT: 0, spin: 0, safe: 0, ride: null, msg: null, speed: 0, drop: 0, top: 0, crashes: 0, home: null, g: [0, 0], sprinkles: 0, bestTurn: 0, award: null };
+  const turns = makeTurns(s, slope, (x, z) => trees.hit(x, z, 3.5));
   const say = (text, kind = 'note') => s.msg = { text, kind, id: (s.msg?.id || 0) + 1 };
 
-  function place(x, z, h, v = 0) { Object.assign(s, { mode: 'ski', x, z, y: H(x, z), h, vx: -Math.sin(h) * v, vz: -Math.cos(h) * v, vy: 0, turn: 0, air: 0, slip: 0, crashT: 0, spin: 0, safe: 1.5, ride: null, grounded: true }); s.g = slope(x, z); }
+  function place(x, z, h, v = 0) { turns.reset(); Object.assign(s, { mode: 'ski', x, z, y: H(x, z), h, vx: -Math.sin(h) * v, vz: -Math.cos(h) * v, vy: 0, turn: 0, air: 0, slip: 0, crashT: 0, spin: 0, safe: 1.5, ride: null, grounded: true }); s.g = slope(x, z); }
   // From a lift top, face whichever way drops most without a cliff, a rope or a tree in the way.
   function bestWay(x, z) {
     let best = [-1e9, 0]; for (let i = 0; i < 24; i++) { const h = i * Math.PI / 12, dx = -Math.sin(h), dz = -Math.cos(h); let sc = 0, y = H(x, z);
@@ -80,7 +82,7 @@ export function makeSkier({ map, terrain, trees, lifts }) {
   function step(dt, input) {
     if (s.mode === 'lift') { const r = s.ride; r.s += dt * r.l.speed * r.l.boost; if (r.s >= r.l.total - 3) unload(); return; }
     s.pushing = input.go; acc += dt; const y0 = s.y; let i = input; while (acc >= STEP) { sub(STEP, i); acc -= STEP; if (i.hop) i = { ...i, hop: false }; if (s.mode === 'lift') return; }
-    s.speed = Math.hypot(s.vx, s.vz, s.grounded ? s.g[0] * s.vx + s.g[1] * s.vz : s.vy); if (s.mode === 'ski') { s.top = Math.max(s.top, s.speed); s.drop += Math.max(0, y0 - s.y); }
+    turns.update(dt); s.speed = Math.hypot(s.vx, s.vz, s.grounded ? s.g[0] * s.vx + s.g[1] * s.vz : s.vy); if (s.mode === 'ski') { s.top = Math.max(s.top, s.speed); s.drop += Math.max(0, y0 - s.y); }
   }
   const segs = map.runs.filter(r => r.name && r.diff);
   function runAt(prev) {   // the run line you are closest to, with a little stickiness so names do not flicker

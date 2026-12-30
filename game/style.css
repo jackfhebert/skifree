@@ -32,5 +32,9 @@ nav #starts,body[data-mode=fly] nav #places{border-top:0;padding-top:0}
 #msg{position:absolute;top:26%;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;text-align:center;font-weight:900;font-size:clamp(24px,3.4vw,38px);line-height:1.1;text-shadow:0 2px 0 #12365c,0 0 14px #12365ccc}
 #msg.crash{font-size:clamp(34px,6vw,68px);color:var(--gold);rotate:-4deg}
 #prompt{position:absolute;bottom:112px;left:50%;transform:translateX(-50%);width:auto;pointer-events:auto;min-height:48px;padding:6px 18px 6px 12px;background:var(--gold);color:#10243b;font-size:20px;box-shadow:0 2px 10px #0004;white-space:nowrap}#prompt kbd{width:30px;height:30px;background:#10243b22;font-size:18px}
-#stats{position:absolute;right:16px;top:16px;padding:10px 16px 8px;background:var(--sign);border-radius:6px;box-shadow:0 2px 10px #0004;text-align:right;font-variant-numeric:tabular-nums}#stats p{margin:0}#stats p:first-child b{font-size:44px;line-height:1;font-weight:900}
+#candy{position:absolute;right:16px;top:16px;padding:10px 16px 8px;background:#fff;color:#14181d;border-radius:6px;border-right:10px solid var(--jacket);box-shadow:0 2px 10px #0004;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}#candy b{display:block;font-size:44px;line-height:1;font-weight:900}#candy small{display:block;font-size:14px;font-weight:400}
+.pop{position:absolute;top:44%;transform:translateX(-50%);font-weight:900;line-height:1;color:#fff;-webkit-text-stroke:6px #d6246e;paint-order:stroke fill;animation:pop 1.3s ease-out forwards}
+@keyframes pop{0%{opacity:0;translate:0 30px;scale:.4}18%{opacity:1;scale:1.15}30%{scale:1}70%{opacity:1}100%{opacity:0;translate:0 -80px}}
+@media(prefers-reduced-motion:reduce){.pop{animation:none}}
+#stats{position:absolute;right:16px;top:136px;padding:10px 16px 8px;background:var(--sign);border-radius:6px;box-shadow:0 2px 10px #0004;text-align:right;font-variant-numeric:tabular-nums}#stats p{margin:0}#stats p:first-child b{font-size:44px;line-height:1;font-weight:900}
 @media(max-width:700px){nav{top:auto;bottom:16px;right:16px;width:auto;max-height:34vh}footer{display:none}}

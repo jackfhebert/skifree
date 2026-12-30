@@ -37,9 +37,15 @@ export function makeRider(terrain) {
   const spray = new THREE.Points(pg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: U, vertexShader: 'attribute float life; varying float l; void main(){ l=life; vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_PointSize=life<=0.?0.:min(90.,(1.35-life)*420./-p.z); }', fragmentShader: GLSL + 'varying float l; void main(){ float d=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(.93,.96,1.,.5*l*smoothstep(1.,.1,d)); }' })); spray.frustumCulled = false;
   const puff = (x, y, z, vx, vy, vz, j) => { const i = pi++ % P, r = () => (Math.random() - .5) * j; pp.set([x + r() * .3, y + .1, z + r() * .3], i * 3); pv.set([vx + r(), vy + Math.random() * j * .6, vz + r()], i * 3); pl[i] = 1; };
 
+  // candy sprinkles, thrown up by a good turn
+  const M = 260, CANDY = ['#ff4d6d', '#ffd23f', '#3bceac', '#4d96ff', '#ff8c42', '#c77dff'].map(c => new THREE.Color(c)), candy = new THREE.InstancedMesh(new THREE.CapsuleGeometry(.035, .13, 3, 6), new THREE.MeshBasicMaterial({ toneMapped: false }), M), cs = Array.from({ length: M }, () => ({ t: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler() })), cm = new THREE.Matrix4(), cq = new THREE.Quaternion(), c1 = new THREE.Vector3(); candy.frustumCulled = false; let ci = 0;
+  for (let i = 0; i < M; i++) { candy.setColorAt(i, CANDY[i % 6]); candy.setMatrixAt(i, cm.makeScale(0, 0, 0)); }
+  function sprinkle(s, k) { for (let j = 0; j < 3 + k * 1.3; j++) { const c = cs[ci++ % M], a = Math.random() * 6.28, f = 1 + Math.random() * 2; c.t = 1.5; c.p.set(s.x, s.y + 1.1, s.z); c.v.set(s.vx * .85 + Math.cos(a) * f, 3 + Math.random() * 3.2, s.vz * .85 + Math.sin(a) * f); c.r.set(a, a * 3, a * 7); } }
+  function moveCandy(dt) { cs.forEach((c, i) => { if (c.t <= 0) return; c.t -= dt; c.v.y -= 8 * dt; c.p.addScaledVector(c.v, dt); c.r.x += dt * 7; c.r.z += dt * 5; c.p.y = Math.max(c.p.y, terrain.height(c.p.x, c.p.z) + .05); candy.setMatrixAt(i, cm.compose(c.p, cq.setFromEuler(c.r), c1.setScalar(c.t > 0 ? Math.min(1, c.t * 3) : 0))); }); candy.instanceMatrix.needsUpdate = true; }
+
   const up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3(0, 1, 0), nq = new THREE.Quaternion(), yq = new THREE.Quaternion(), e = new THREE.Euler(); let crouch = 0, last = 'ski', wob = 0;
   function update(s, dt) {
-    wob += dt; const v = Math.hypot(s.vx, s.vz), gnd = terrain.height(s.x, s.z);
+    moveCandy(dt); wob += dt; const v = Math.hypot(s.vx, s.vz), gnd = terrain.height(s.x, s.z);
     n.lerp(e.isEuler && s.grounded && s.mode !== 'lift' ? new THREE.Vector3(-s.g[0], 1, -s.g[1]).normalize() : up, Math.min(1, dt * (s.grounded ? 14 : 2.5))).normalize(); nq.setFromUnitVectors(up, n); yq.setFromAxisAngle(up, s.h); group.quaternion.copy(nq).multiply(yq); group.position.set(s.x, s.y + .03, s.z);
     body.rotation.set(0, 0, 0); body.position.set(0, 0, 0); upper.rotation.set(0, 0, 0); arms.forEach(a => a.rotation.set(0, 0, 0)); legs.forEach((l, i) => { l.rotation.set(0, 0, 0); l.position.y = 0; });
     if (s.mode === 'lift') { group.quaternion.copy(yq); body.position.y = -.72; upper.rotation.x = .1; legs.forEach((l, i) => { l.rotation.x = .28 + Math.sin(wob * 1.6 + i * 2.2) * .07; l.position.z = -.12; }); arms.forEach(a => a.rotation.x = -.25); }
@@ -59,7 +65,7 @@ export function makeRider(terrain) {
     for (let i = 0; i < P; i++) if (pl[i] > 0) { pl[i] = Math.max(0, pl[i] - dt * 1.5); pv[i * 3 + 1] -= 5 * dt; for (let k = 0; k < 3; k++) pp[i * 3 + k] += pv[i * 3 + k] * dt; }
     pg.attributes.position.needsUpdate = pg.attributes.life.needsUpdate = true;
   }
-  return { objects: [group, blob, tracks, spray], group, jacket, update, clearTracks() { tp.fill(0); ta.needsUpdate = true; prev = null; } };
+  return { objects: [group, blob, tracks, spray, candy], group, sprinkle, jacket, update, clearTracks() { tp.fill(0); ta.needsUpdate = true; prev = null; } };
 }
 
 // The boundary: orange rope on bamboo poles.
