@@ -12,6 +12,7 @@ def curl(url, out=None, timeout=60, tries=4, data=None):
         time.sleep(1.5 * 2 ** i)
     raise RuntimeError(f'{url[:120]}: {r.stderr.decode()[:200]}')
 
+SERVERS = ('https://overpass-api.de', 'https://overpass.private.coffee', 'https://overpass.kumi.systems')
 cx, cy = C['center_utm']; EPSG = C['epsg']
 def box(size): h = size / 2; return cx - h, cy - h, cx + h, cy + h
 
@@ -32,23 +33,30 @@ def osm():
     t = Transformer.from_crs(EPSG, 4326, always_xy=True); x0, y0, x1, y1 = box(C['core_size'])
     w, s = t.transform(x0, y0); e, n = t.transform(x1, y1); b = f'{s},{w},{n},{e}'
     q = f'[out:json][timeout:45];(way["piste:type"]({b});nwr["aerialway"]({b});way["building"]({b});way["highway"]({b});way["amenity"="parking"]({b});way["natural"="water"]({b});way["waterway"]({b});node["natural"~"peak|saddle"]({b}););out geom tags;'
-    for srv in ('https://overpass.private.coffee', 'https://overpass.kumi.systems') * 2:
+    for srv in SERVERS * 2:
         try:
             d = json.loads(curl(srv + '/api/interpreter', None, 55, 1, q))
             if len(d['elements']) > 20:
                 json.dump(d, open(f'{RAW}/osm.json', 'w')); return f'osm {len(d["elements"])}'
         except Exception as x: err = x
-    raise RuntimeError(err)
+    # Overpass busy: read the same square from OpenStreetMap itself and join the points up here
+    d = json.loads(curl(f'https://api.openstreetmap.org/api/0.6/map.json?bbox={w:.5f},{s:.5f},{e:.5f},{n:.5f}', None, 90, 2))['elements']; N = {x['id']: dict(lat=x['lat'], lon=x['lon']) for x in d if x['type'] == 'node'}
+    keep = lambda t: any(k in t for k in ('piste:type', 'aerialway', 'building', 'highway', 'waterway')) or t.get('amenity') == 'parking' or t.get('natural') in ('water', 'peak', 'saddle')
+    out = [dict(x, geometry=[N[i] for i in x['nodes'] if i in N]) if x['type'] == 'way' else x for x in d if x['type'] != 'relation' and keep(x.get('tags', {}))]
+    json.dump(dict(elements=out), open(f'{RAW}/osm.json', 'w')); return f'osm {len(out)} (direct)'
 
 def area():
-    ids = ','.join(map(str, C['boundary_relations'])); q = f'[out:json][timeout:40];relation(id:{ids});out geom;'
-    for srv in ('https://overpass.private.coffee', 'https://overpass.kumi.systems') * 2:
+    kind = 'relation' if 'boundary_relations' in C else 'way'; want = C.get('boundary_relations') or C['boundary_ways']
+    q = f'[out:json][timeout:40];{kind}(id:{",".join(map(str, want))});out geom;'
+    for srv in SERVERS * 2:
         try:
             d = json.loads(curl(srv + '/api/interpreter', None, 50, 1, q))
-            if len(d['elements']) == len(C['boundary_relations']): json.dump(d, open(f'{RAW}/area.json', 'w')); return 'boundary'
+            for e in d['elements']: e.setdefault('members', [dict(role='outer', geometry=e.get('geometry'))])   # a single way is its own outline
+            if len(d['elements']) == len(want): json.dump(d, open(f'{RAW}/area.json', 'w')); return 'boundary'
         except Exception as x: err = x
     raise RuntimeError(err)
 
+if os.path.exists(f"{RAW}/area.json"): area = lambda: "boundary (kept)"
 jobs = [lambda: dem('core', C['core_size'], 2), lambda: dem('mid', C['mid_size'], 12), lambda: dem('far', C['far_size'], 160),
         lambda: naip('core', C['core_size'], 1800), lambda: naip('mid', C['mid_size'], 1200), osm, area]
 bad = 0

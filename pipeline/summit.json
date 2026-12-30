@@ -1,0 +1,17 @@
+{
+ "name": "Snoqualmie West and Central",
+ "epsg": 26910,
+ "center_utm": [619350, 5252050],
+ "core_size": 3600,
+ "mid_size": 14400,
+ "far_size": 160000,
+ "sun": {"azimuth": 115, "altitude": 32},
+ "places": {
+  "lot": [47.4236, -121.4142],
+  "lodge": [47.4243, -121.4161],
+  "lot2": [47.4103, -121.4118],
+  "lodge2": [47.4103, -121.4134],
+  "rainier": [46.8523, -121.7603]
+ },
+ "boundary_ways": [1361868120]
+}

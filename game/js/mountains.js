@@ -1,0 +1,35 @@
+// The mountains you can ski. home: the lift the base area gathers around. views: places to fly to.
+const BASES = { 'Pacific Crest': 'West base', 'Triple 60': 'Central base' };
+export const MOUNTAINS = {
+  alpental: { name: 'Alpental', data: 'alpental', bases: { 'Armstrong Express': 'Base' }, blurb: 'Steep and wild. 5 chairlifts', home: 'Armstrong Express', starts: ['Sessel', 'Armstrong Express', 'Internationale', 'Edelweiss'],
+    views({ map, V, on, by, down, L }) { const [lx, lz] = map.places.lodge, [rx, rz] = map.places.rainier, E = L['Edelweiss'], A = L['Armstrong Express'], I = L['Internationale']; return [
+      ['Parking lot', on(...map.places.lot, 8), on(I.top.x + 500, I.top.z + 150, 40)],
+      ['Trail map view', V(1750, 2050, -1500), on(-350, 150, -120)],
+      ['Top of Armstrong', down(A, 70, 9, 17), on(lx, lz, 60)],
+      ['Top of Edelweiss', by(E, 70, -40, 22), on(lx + 100, lz + 60, -150)],
+      ['Top of Internationale', by(I, 30, 15, 8), on(lx, lz + 40, 40)],
+      ['Mt. Rainier', by(E, 60, -160, 260), V(rx, 3000, rz)]]; } },
+  // West and Central share one map, joined by the real crossover trails
+  west: { name: 'Summit West', blurb: 'Wide and friendly. 5 chairlifts', data: 'summit', home: 'Pacific Crest', bases: BASES, starts: ["Julie's", 'Pacific Crest', 'Dodge Ridge', 'Little Thunder', 'Wildside'],
+    views({ map, V, on, by, down, L }) { const [lx, lz] = map.places.lodge, P = L['Pacific Crest'], W = L['Wildside'], D = L['Dodge Ridge']; return [
+      ['Parking lot', on(...map.places.lot, 8), on((P.base.x + P.top.x) / 2, (P.base.z + P.top.z) / 2, 40)],
+      ['Trail map view', on(lx + 900, lz + 300, 520), on((D.base.x + D.top.x) / 2, (D.base.z + D.top.z) / 2 + 120, 0)],
+      ['Top of Pacific Crest', down(P, 40, 14, 16), on(lx, lz, 40)],
+      ['Top of Wildside', down(W, 40, 14, 16), on(W.base.x, W.base.z, 40)],
+      ['Mt. Rainier', by(P, 60, -160, 420), V(map.places.rainier[0], 3000, map.places.rainier[1])]]; } },
+  central: { name: 'Summit Central', blurb: 'Long cruisers. 7 chairlifts', data: 'summit', home: 'Triple 60', bases: BASES, starts: ['Holiday', 'Gallery', 'Triple 60', 'Central Express', "Reggie's", 'Easy Street', 'Silver Fir'],
+    views({ map, V, on, by, down, L }) { const [lx, lz] = map.places.lodge2, C = L['Central Express'], T = L['Triple 60'], F = L['Silver Fir']; return [
+      ['Parking lot', on(...map.places.lot2, 8), on((T.base.x + T.top.x) / 2, (T.base.z + T.top.z) / 2, 40)],
+      ['Trail map view', on(lx + 1100, lz + 500, 560), on((C.base.x + C.top.x) / 2, (C.base.z + C.top.z) / 2, 0)],
+      ['Top of Triple 60', down(T, 40, 14, 16), on(lx, lz, 40)],
+      ['Top of Central Express', down(C, 40, 14, 16), on(C.base.x, C.base.z, 40)],
+      ['Top of Silver Fir', down(F, 40, 14, 16), on(F.base.x, F.base.z, 40)],
+      ['Mt. Rainier', by(C, 60, -160, 420), V(map.places.rainier[0], 3000, map.places.rainier[1])]]; } },
+};
+// Pick from the address (#west) or the main screen. "Change mountain" comes back here.
+export function choose() {
+  const id = location.hash.slice(1); if (MOUNTAINS[id]) return Promise.resolve(id);
+  const box = document.getElementById('pick'), load = document.getElementById('loading'); load.classList.add('picking');
+  return new Promise(done => { for (const [k, m] of Object.entries(MOUNTAINS)) { const b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('span'); n.textContent = m.name; s.textContent = m.blurb; b.append(n, s); b.onclick = () => { load.classList.remove('picking'); try { history.replaceState(null, '', '#' + k); } catch {} done(k); }; box.append(b); } box.firstElementChild.focus({ focusVisible: false }); });
+}
+export function change() { try { history.replaceState(null, '', location.pathname + location.search); } catch {} location.reload(); }

@@ -1,7 +1,9 @@
 # skifree
 
 A 3D ski game for learning the real layout of Alpental, Crystal Mountain and Alpine Meadows.
-See [docs/PLAN.md](docs/PLAN.md). Current step: the ski test, on the real Alpental.
+See [docs/PLAN.md](docs/PLAN.md). Playable now: Alpental, Summit West and Summit Central.
+
+Play: https://jackfhebert.github.io/skifree/ (add `#alpental`, `#west` or `#central` to open one mountain).
 
 ## Run it
 
@@ -16,6 +18,8 @@ Then open http://localhost:8000. There is no build step.
     python fetch.py  alpental.json ../raw/alpental     # terrain, photos, map data
     python canopy.py alpental.json ../raw/alpental     # tree heights
     python bake.py   alpental.json ../raw/alpental ../game/data/alpental
+
+Summit West and Central share one map: use `summit.json` and `data/summit` in the same three commands.
 
 ## Data credits
 

@@ -4,7 +4,7 @@ import json, sys, os, math, numpy as np, tifffile
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 from pyproj import Transformer
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import LineString, Polygon, box
 from shapely.ops import polygonize, unary_union
 C = json.load(open(sys.argv[1])); RAW, OUT = sys.argv[2:4]; os.makedirs(OUT, exist_ok=True)
 cx, cy = C['center_utm']; N = C['core_size']; H = N/2; rng = np.random.default_rng(7)
@@ -54,13 +54,15 @@ for x in E:
     elif t.get('amenity') == 'parking' and inside(P): lots.append(P)
     elif t.get('highway') in ('motorway', 'motorway_link', 'tertiary', 'secondary', 'residential', 'unclassified', 'service') and t.get('tunnel') != 'yes': roads.append((P, {'motorway': 12, 'tertiary': 8, 'secondary': 8}.get(t['highway'], 6)))
 peaks = [dict(name=x['tags']['name'], ele=x['tags'].get('ele'), p=r1([loc(x['lon'], x['lat'])])[0]) for x in E if x['type'] == 'node' and x['tags'].get('natural') in ('peak', 'saddle') and x['tags'].get('name')]
+peaks = list({p['name']: p for p in peaks}.values())
 # resort boundary: outer rings joined, with a little slack; runs that leave it are backcountry and dropped
 rings = [LineString([loc(p['lon'], p['lat']) for p in w['geometry']]) for x in json.load(open(f'{RAW}/area.json'))['elements'] for w in x['members'] if w['role'] == 'outer']
-area = unary_union([p.buffer(12) for p in polygonize(unary_union(rings))]); a0 = area.area
+area = unary_union([p.buffer(12) for p in polygonize(unary_union(rings))]).intersection(box(-H+60, -H+60, H-60, H-60)); a0 = area.area   # never past the detailed terrain
+if area.geom_type != 'Polygon': area = max(area.geoms, key=lambda g: g.area)
 area = unary_union([area] + [LineString(r['pts']).buffer(22) for r in runs if r['name'] == 'Lower Return to Lifts'])   # the track home from the back bowls dips just outside the line
 area = Polygon(area.exterior).simplify(1.5); print(f'boundary grew {100 * (area.area / a0 - 1):.1f}% for the return track')
-gone = [r['name'] for r in runs if len(r['pts']) > 1 and LineString(r['pts']).intersection(area).length < .9*LineString(r['pts']).length]
-runs = [r for r in runs if r['name'] not in gone]; print('outside boundary:', gone); meta['boundary'] = r1(area.exterior.coords[:-1])
+far_out = [r for r in runs if len(r['pts']) > 1 and LineString(r['pts']).intersection(area).length < .9*LineString(r['pts']).length]
+gone = {r['name'] for r in far_out if r['name']}; runs = [r for r in runs if not any(r is q for q in far_out)]; print('outside boundary:', sorted(gone)); meta['boundary'] = r1(area.exterior.coords[:-1])
 def raster(f, s=1.0):
     im = Image.new('L', (int(N*s), int(N*s))); f(ImageDraw.Draw(im), lambda P: [((a+H)*s, (b+H)*s) for a, b in P]); return np.asarray(im)
 plow = raster(lambda d, q: ([d.line(q(P), 255, w, joint='curve') for P, w in roads], [d.polygon(q(P), 255) for P in lots])) > 0

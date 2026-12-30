@@ -9,7 +9,7 @@ export const CRASH_LINES = {
 };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-export function makeSkier({ map, terrain, trees, lifts }) {
+export function makeSkier({ map, terrain, trees, lifts, home }) {
   const H = terrain.height, M = terrain.base, B = map.boundary, chairs = lifts.filter(l => l.seat), towers = chairs.flatMap(l => l.clearances);
   const inside = (x, z, P = B) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
   const edgePoint = (x, z, B = map.boundary) => { let best = [1e9]; for (let i = 0, j = B.length - 1; i < B.length; j = i++) { const [ax, az] = B[j], dx = B[i][0] - ax, dz = B[i][1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz); if (d < best[0]) best = [d, px, pz, dx, dz]; } return best; };
@@ -28,7 +28,7 @@ export function makeSkier({ map, terrain, trees, lifts }) {
       for (let d = 6; d <= 90; d += 6) { const px = x + dx * d, pz = z + dz * d, n = H(px, pz), a = (y - n) / 6; if (!inside(px, pz)) { sc -= 60; break; } sc += (y - n) - (a > .85 ? (a - .85) * 60 : 0) - (trees.hit(px, pz, d < 40 ? 2.5 : 1.5) ? 14 : 0) * (1 - d / 120); y = n; } if (sc > best[0]) best = [sc, h]; } return best[1]; }
   function clearSpot(x, z) { for (let r = 0; r < 60; r += 3) for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (inside(px, pz) && steep(px, pz) < .75 && !trees.hit(px, pz, 1.5) && !walls.some(w => px > w.a && px < w.b && pz > w.c && pz < w.d)) return [px, pz]; } return [x, z]; }
   function startAt(l) { const out = /Express/.test(l.name) ? 9.5 : 5.5, [x, z] = clearSpot(l.top.x + l.dir.x * out, l.top.z + l.dir.z * out); s.home = l; place(x, z, Math.atan2(-l.dir.x, -l.dir.z), 2.4); s.glide = 2.4; }   // off the chair on the far side, gliding down the ramp the way it was going
-  function startBase() { const l = chairs.find(c => c.name === 'Armstrong Express') || chairs[0], [x, z] = clearSpot(l.base.x - l.dir.x * 14, l.base.z - l.dir.z * 14); s.home = null; place(x, z, Math.atan2(-l.dir.x, -l.dir.z)); }
+  function startBase() { const l = chairs.find(c => c.name === home) || chairs[0], [x, z] = clearSpot(l.base.x - l.dir.x * 14, l.base.z - l.dir.z * 14); s.home = null; place(x, z, Math.atan2(-l.dir.x, -l.dir.z)); }
   const nearLift = () => { let b = null, d = 26; for (const l of chairs) { const q = Math.hypot(l.base.x - s.x, l.base.z - s.z); if (q < d) { d = q; b = l; } } return b; };
   function board(l) { const at = l.phase % l.spacing;   // the chair just leaving the station
     l.boost = Math.max(1, l.total / 24 / l.speed); s.mode = 'lift'; s.ride = { l, s: at }; s.vx = s.vy = s.vz = 0; s.h = Math.atan2(-l.dir.x, -l.dir.z); s.crashT = 0; }
