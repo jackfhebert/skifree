@@ -1,7 +1,7 @@
 # skifree
 
 A 3D ski game for learning the real layout of Alpental, Crystal Mountain and Alpine Meadows.
-See [docs/PLAN.md](docs/PLAN.md). Current step: the Alpental look test (fly around, no skiing yet).
+See [docs/PLAN.md](docs/PLAN.md). Current step: the ski test, on the real Alpental.
 
 ## Run it
 

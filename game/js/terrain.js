@@ -7,12 +7,12 @@ export function decodeHeights(img, { lo, scale, n }) {
   for (let i = 0; i < h.length; i++) h[i] = lo + (d[i * 4] * 256 + d[i * 4 + 1]) * scale;
   return h;
 }
-export function sampler(h, n, size) {
+export function sampler(h, n, size) {   // same triangles as the mesh, so skis sit on the drawn snow
   const s = (n - 1) / size;
   return (x, z) => {
     const u = Math.min(Math.max((x + size / 2) * s, 0), n - 1.001), v = Math.min(Math.max((z + size / 2) * s, 0), n - 1.001);
     const i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * n + i;
-    return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + n] * (1 - a) + h[k + n + 1] * a) * b;
+    return a + b < 1 ? h[k] + a * (h[k + 1] - h[k]) + b * (h[k + n] - h[k]) : h[k + n + 1] + (1 - a) * (h[k + n] - h[k + n + 1]) + (1 - b) * (h[k + 1] - h[k + n + 1]);
   };
 }
 function normalTexture(h, n, step) {

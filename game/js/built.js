@@ -3,12 +3,12 @@ import * as THREE from 'three';
 import { litMaterial } from './common.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-function merge(parts) {
+export function merge(parts) {
   const p = [], n = [], c = [];
   for (const [g0, col, m] of parts) { const g = g0.index ? g0.toNonIndexed() : g0; if (m) g.applyMatrix4(m); p.push(...g.attributes.position.array); n.push(...g.attributes.normal.array); const k = new THREE.Color(col); for (let i = 0; i < g.attributes.position.count; i++) c.push(k.r, k.g, k.b); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g;
 }
-const T = (x, y, z, ry = 0) => new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
+export const T = (x, y, z, ry = 0) => new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
 export function buildLifts(map, terrain) {
@@ -33,10 +33,11 @@ export function buildLifts(map, terrain) {
     const q = V(), m4 = new THREE.Matrix4(), rU = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), ry), rD = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), ry + Math.PI), one = V(1, 1, 1), speed = fast ? 5 : 2.4;
     lifts.push({ ...L, base: P[0], top: P[P.length - 1], total, speed, dir,
       seat(s, out) { pos(Math.min(Math.max(s, 0), total), out); out.addScaledVector(side, gauge); out.y -= 1.75; return out; },
-      tick(t) { for (let i = 0; i < count; i++) { let s = (i * 2 * total / count + t * speed) % (2 * total); const dn = s > total; pos(dn ? 2 * total - s : s, q); q.addScaledVector(side, dn ? -gauge : gauge); inst.setMatrixAt(i, m4.compose(q, dn ? rD : rU, one)); } inst.instanceMatrix.needsUpdate = true; } });
+      phase: 0, boost: 1, spacing: 2 * total / count, clearances: tops.slice(1, -1),
+      tick(dt) { this.phase = (this.phase + dt * speed * this.boost) % (2 * total); for (let i = 0; i < count; i++) { let s = (i * 2 * total / count + this.phase) % (2 * total); const dn = s > total; pos(dn ? 2 * total - s : s, q); q.addScaledVector(side, dn ? -gauge : gauge); inst.setMatrixAt(i, m4.compose(q, dn ? rD : rU, one)); } inst.instanceMatrix.needsUpdate = true; } });
   }
   group.add(new THREE.Mesh(merge(statics), mat));
-  return { group, lifts, tick: t => lifts.forEach(l => l.tick?.(t)) };
+  return { group, lifts, tick: dt => lifts.forEach(l => l.tick?.(dt)) };
 }
 
 export function buildBuildings(map, terrain) {

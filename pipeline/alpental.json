@@ -14,7 +14,10 @@
  },
  "laz_base": "https://rockyweb.usgs.gov/vdelivery/Datasets/Staged/Elevation/LPC/Projects/",
  "places": {
-  "lot": [47.44456, -121.42373],
+  "lot": [
+   47.44456,
+   -121.42373
+  ],
   "rainier": [
    46.8523,
    -121.7603
@@ -23,5 +26,9 @@
    47.44455,
    -121.4258
   ]
- }
+ },
+ "boundary_relations": [
+  6855066,
+  6855067
+ ]
 }

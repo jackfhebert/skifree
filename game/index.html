@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Alpental look test</title>
-<meta name="claude:search" content="A 3D fly-around view of the Alpental ski area in winter, built from real elevation, tree and map data. Fly with the keyboard and mouse, jump to viewpoints, ride the chairlifts, and turn on run names. A first test for a ski resort game.">
+<title>Ski Alpental</title>
+<meta name="claude:search" content="A 3D skiing game on the real Alpental ski area in winter, built from real elevation, tree and map data. Ski named runs with the keyboard, ride the chairlifts, crash into trees, or fly around and turn on run names. An early test of a ski resort game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;700;900&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -15,11 +15,18 @@
 <div id="loading"><h1>Alpental</h1><p id="status">Loading the mountain</p><div id="bar"><i></i></div></div>
 <header hidden><h1>Alpental</h1><p id="where"></p></header>
 <nav hidden aria-label="Viewpoints and lifts">
+  <div id="starts"></div>
   <div id="places"></div>
   <div id="rides"></div>
-  <div id="toggles"><button id="names" aria-pressed="false"><kbd>N</kbd>Names and runs</button><button id="hide"><kbd>H</kbd>Hide panels</button></div>
+  <div id="toggles"><button id="mode"><kbd>V</kbd>Fly around</button><button id="jacket"><kbd>C</kbd>Jacket color</button><button id="names" aria-pressed="false"><kbd>N</kbd>Names and runs</button><button id="hide"><kbd>H</kbd>Hide panels</button></div>
 </nav>
-<footer hidden><p><b>Drag</b> to look, <b>W A S D</b> to fly, <b>E</b> up, <b>Q</b> down, <b>Shift</b> faster, <b>scroll</b> to change speed</p>
+<section id="hud" aria-live="off">
+  <div id="run" hidden><i></i><span></span></div>
+  <div id="msg" hidden></div>
+  <button id="prompt" hidden><kbd>F</kbd><span></span></button>
+  <div id="stats"><p><b id="speed">0</b> mph</p><p><b id="drop">0</b> ft skied</p><p><b id="best">0</b> mph best</p><p><b id="crashes">0</b> <span id="crashword">crashes</span></p></div>
+</section>
+<footer hidden><p class="ski"><b>← →</b> steer, <b>↑</b> push or tuck, <b>↓</b> brake, <b>Space</b> hop, <b>F</b> ride lift, <b>R</b> back to the top, <b>drag</b> to look around</p><p class="fly"><b>Drag</b> to look, <b>W A S D</b> to fly, <b>E</b> up, <b>Q</b> down, <b>Shift</b> faster, <b>scroll</b> to change speed</p>
 <p class="credit">Terrain: USGS 3DEP. Photos: USDA NAIP. Trees: Meta and WRI canopy height map. Lifts and runs: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p></footer>
 <script type="module" src="js/main.js"></script>
 </body>

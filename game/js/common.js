@@ -6,6 +6,7 @@ export const U = {
   sunCol: { value: new THREE.Color(2.75, 2.45, 2.05) },
   skyCol: { value: new THREE.Color(0.50, 0.68, 1.05) },
   time: { value: 0 },
+  focus: { value: new THREE.Vector4(0, 0, 0, 0) },   // the skier, so trees in front of them can fade
 };
 export function setSun({ azimuth, altitude }) {
   const a = THREE.MathUtils.degToRad(azimuth), h = THREE.MathUtils.degToRad(altitude);
@@ -13,7 +14,7 @@ export function setSun({ azimuth, altitude }) {
 }
 
 export const GLSL = /* glsl */`
-uniform vec3 sunDir, sunCol, skyCol; uniform float time;
+uniform vec3 sunDir, sunCol, skyCol; uniform float time; uniform vec4 focus;
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }

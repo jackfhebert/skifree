@@ -40,10 +40,19 @@ def osm():
         except Exception as x: err = x
     raise RuntimeError(err)
 
+def area():
+    ids = ','.join(map(str, C['boundary_relations'])); q = f'[out:json][timeout:40];relation(id:{ids});out geom;'
+    for srv in ('https://overpass.private.coffee', 'https://overpass.kumi.systems') * 2:
+        try:
+            d = json.loads(curl(srv + '/api/interpreter', None, 50, 1, q))
+            if len(d['elements']) == len(C['boundary_relations']): json.dump(d, open(f'{RAW}/area.json', 'w')); return 'boundary'
+        except Exception as x: err = x
+    raise RuntimeError(err)
+
 jobs = [lambda: dem('core', C['core_size'], 2), lambda: dem('mid', C['mid_size'], 12), lambda: dem('far', C['far_size'], 160),
-        lambda: naip('core', C['core_size'], 1800), lambda: naip('mid', C['mid_size'], 1200), osm]
+        lambda: naip('core', C['core_size'], 1800), lambda: naip('mid', C['mid_size'], 1200), osm, area]
 bad = 0
-with cf.ThreadPoolExecutor(6) as ex:
+with cf.ThreadPoolExecutor(7) as ex:
     for f in cf.as_completed([ex.submit(j) for j in jobs]):
         try: print(f.result(), flush=True)
         except Exception as x: bad = 1; print('FAILED', x, flush=True)

@@ -1,0 +1,90 @@
+// Skiing: physics, crashes, lifts and the boundary. No drawing here, so it can be tested on its own.
+// Heading 0 faces north (-z) and grows to the left, the same as the camera.
+const G = 9.81, STEP = 1 / 120;
+export const CRASH_LINES = {
+  tree: ['Tree 1, you 0', 'You hugged a tree', 'The tree did not move', 'Tree says hi'],
+  fall: ['Yard sale!', 'That was a big one', 'Ski patrol gives it a 9.5', 'Flat landing, flat skier'],
+  wall: ['The lodge is closed that way', 'Doors are on the other side'],
+};
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+export function makeSkier({ map, terrain, trees, lifts }) {
+  const H = terrain.height, B = map.boundary, chairs = lifts.filter(l => l.seat), towers = chairs.flatMap(l => l.clearances);
+  const inside = (x, z, P = B) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+  const edgePoint = (x, z, B = map.boundary) => { let best = [1e9]; for (let i = 0, j = B.length - 1; i < B.length; j = i++) { const [ax, az] = B[j], dx = B[i][0] - ax, dz = B[i][1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz); if (d < best[0]) best = [d, px, pz, dx, dz]; } return best; };
+  const walls = map.buildings.map(b => { const xs = b.pts.map(p => p[0]), zs = b.pts.map(p => p[1]); return { p: b.pts, a: Math.min(...xs) - .6, b: Math.max(...xs) + .6, c: Math.min(...zs) - .6, d: Math.max(...zs) + .6 }; });
+  const slope = (x, z, r = 2.2) => [(H(x + r, z) - H(x - r, z)) / (2 * r), (H(x, z + r) - H(x, z - r)) / (2 * r)];
+  const steep = (x, z) => Math.hypot(...slope(x, z, 3));
+
+  const s = { mode: 'ski', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, h: 0, turn: 0, brake: 0, tuck: 0, air: 0, slip: 0, crashT: 0, spin: 0, safe: 0, ride: null, msg: null, speed: 0, drop: 0, top: 0, crashes: 0, home: null, g: [0, 0] };
+  const say = (text, kind = 'note') => s.msg = { text, kind, id: (s.msg?.id || 0) + 1 };
+
+  function place(x, z, h, v = 0) { Object.assign(s, { mode: 'ski', x, z, y: H(x, z), h, vx: -Math.sin(h) * v, vz: -Math.cos(h) * v, vy: 0, turn: 0, air: 0, slip: 0, crashT: 0, spin: 0, safe: 1.5, ride: null, grounded: true }); s.g = slope(x, z); }
+  // From a lift top, face whichever way drops most without a cliff, a rope or a tree in the way.
+  function bestWay(x, z) {
+    let best = [-1e9, 0]; for (let i = 0; i < 24; i++) { const h = i * Math.PI / 12, dx = -Math.sin(h), dz = -Math.cos(h); let sc = 0, y = H(x, z);
+      for (let d = 6; d <= 90; d += 6) { const px = x + dx * d, pz = z + dz * d, n = H(px, pz), a = (y - n) / 6; if (!inside(px, pz)) { sc -= 60; break; } sc += (y - n) - (a > .85 ? (a - .85) * 60 : 0) - (trees.hit(px, pz, d < 40 ? 2.5 : 1.5) ? 14 : 0) * (1 - d / 120); y = n; } if (sc > best[0]) best = [sc, h]; } return best[1]; }
+  function clearSpot(x, z) { for (let r = 0; r < 60; r += 3) for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (inside(px, pz) && steep(px, pz) < .75 && !trees.hit(px, pz, 1.5) && !walls.some(w => px > w.a && px < w.b && pz > w.c && pz < w.d)) return [px, pz]; } return [x, z]; }
+  function startAt(l) { const [x, z] = clearSpot(l.top.x + l.dir.x * 14, l.top.z + l.dir.z * 14); s.home = l; place(x, z, bestWay(x, z), 1); }
+  function startBase() { const l = chairs.find(c => c.name === 'Armstrong Express') || chairs[0], [x, z] = clearSpot(l.base.x - l.dir.x * 14, l.base.z - l.dir.z * 14); s.home = null; place(x, z, Math.atan2(-l.dir.x, -l.dir.z)); }
+  const nearLift = () => { let b = null, d = 26; for (const l of chairs) { const q = Math.hypot(l.base.x - s.x, l.base.z - s.z); if (q < d) { d = q; b = l; } } return b; };
+  function board(l) { const at = l.phase % l.spacing;   // the chair just leaving the station
+    l.boost = Math.max(1, l.total / 24 / l.speed); s.mode = 'lift'; s.ride = { l, s: at }; s.vx = s.vy = s.vz = 0; s.h = Math.atan2(-l.dir.x, -l.dir.z); s.crashT = 0; }
+  function unload() { const l = s.ride.l; l.boost = 1; startAt(l); say(`Top of ${l.name}`); }
+  function leaveLift() { if (s.ride) s.ride.l.boost = 1; s.ride = null; if (s.mode === 'lift') s.mode = 'ski'; }
+  function crash(kind) { if (s.mode === 'crash') return; s.mode = 'crash'; s.crashT = 0; s.crashes++; const L = CRASH_LINES[kind]; say(L[s.crashes % L.length], 'crash'); }
+
+  function sub(dt, i) {
+    const [gx, gz] = s.g = slope(s.x, s.z); const k = 1 + gx * gx + gz * gz; s.safe = Math.max(0, s.safe - dt);
+    if (s.mode === 'crash') {
+      s.crashT += dt; const v = Math.hypot(s.vx, s.vz), st = Math.hypot(gx, gz);
+      if (s.grounded) { s.vx -= G * gx / k * dt * (st > 1 ? 1 : .35); s.vz -= G * gz / k * dt * (st > 1 ? 1 : .35); const f = Math.max(0, 1 - dt * (st > 1 ? .5 : 1.5) - (st > 1 ? 0 : 1.5 * dt / Math.max(v, .1))); s.vx *= f; s.vz *= f; }
+      s.spin += dt * Math.min(9, 1.5 + v * .8) * (v > .6 ? 1 : 0);
+      if (s.crashT > 1.5 && (v < 2.5 && st < 1 || s.crashT > 7)) { const [x, z] = clearSpot(s.x, s.z), d = s.drop; place(x, z, bestWay(x, z)); s.drop = d; s.safe = 2; return; }
+    } else {
+      // turning: quick at low speed, calmer when fast
+      const v = Math.hypot(s.vx, s.vz), rate = (s.grounded ? 2.5 - .9 * clamp(v / 22, 0, 1) : 1.3); s.turn += (i.steer - s.turn) * Math.min(1, dt * 9); s.h += s.turn * rate * dt;
+      s.brake += ((i.brake ? 1 : 0) - s.brake) * Math.min(1, dt * 8); s.tuck += ((i.go && v > 6 ? 1 : 0) - s.tuck) * Math.min(1, dt * 6);
+      if (s.grounded) {
+        const fx = -Math.sin(s.h), fz = -Math.cos(s.h);
+        s.vx -= G * gx / k * dt; s.vz -= G * gz / k * dt;
+        let f = s.vx * fx + s.vz * fz, lx = s.vx - f * fx, lz = s.vz - f * fz; const l = Math.hypot(lx, lz), keep = Math.exp(-dt * 4.2), lost = l * (1 - keep);
+        s.slip = l; lx *= keep; lz *= keep; f += Math.sign(f || 1) * lost * .45;              // a carved turn keeps some of its speed
+        if (i.go) { const up = Math.max(0, G * (gx * fx + gz * fz) / k); if (f < 5) f += (3.2 + Math.min(up, 3.4)) * dt; }   // skate on flats and up small rises
+        s.vx = f * fx + lx; s.vz = f * fz + lz; const n = Math.hypot(s.vx, s.vz), drag = .3 + n * n * (.0185 - .0115 * s.tuck) + s.brake * (8.5 + n * .1); const q = Math.max(0, 1 - drag * dt / Math.max(n, .001)); s.vx *= q; s.vz *= q;
+        if (i.hop) { s.vy = Math.max(s.vy, 0) + 4.6; s.grounded = false; s.y += .06; s.air = .06; }
+      }
+    }
+    s.x += s.vx * dt; s.z += s.vz * dt; s.vy -= G * dt; s.y += s.vy * dt;
+    const g = H(s.x, s.z), [ax, az] = slope(s.x, s.z, 1.6), sv = ax * s.vx + az * s.vz;
+    if (s.y <= g) {
+      const hitV = (sv - s.vy) / Math.sqrt(1 + ax * ax + az * az);
+      if (s.mode === 'ski' && s.air > .35 && hitV > 11.5 && !s.safe) crash('fall'); else if (s.mode === 'ski' && s.air > 1.1) say(`${s.air.toFixed(1)} seconds of air!`);
+      s.y = g; s.vy = sv; s.air = 0; s.grounded = true;
+    } else if (s.grounded && s.y - g < .35) { s.y += (g - s.y) * Math.min(1, dt * 14); s.air = 0; }   // legs absorb small bumps
+    else { s.grounded = false; s.air += dt; }
+
+    if (!inside(s.x, s.z)) {
+      const [, ex, ez, dx, dz] = edgePoint(s.x, s.z), l = Math.hypot(dx, dz) || 1; let nx = -dz / l, nz = dx / l; if (!inside(ex + nx * 2, ez + nz * 2)) { nx = -nx; nz = -nz; }
+      s.x = ex + nx * 1.5; s.z = ez + nz * 1.5; s.y = Math.max(s.y, H(s.x, s.z)); s.vx = nx * 3; s.vz = nz * 3; if (s.mode === 'ski') { s.h = Math.atan2(-nx, -nz); if (!s.safe) say('Boundary rope. Back you go!'); s.safe = 1; }
+    }
+    if (s.y - H(s.x, s.z) < 9) {
+      let t = trees.hit(s.x, s.z, .28); for (const p of towers) { const d = Math.hypot(p.x - s.x, p.z - s.z); if (d < .95) t = { x: p.x, z: p.z, d, R: .95 }; }
+      if (t) { const d = t.d || .01, nx = (s.x - t.x) / d, nz = (s.z - t.z) / d, into = -(s.vx * nx + s.vz * nz); s.x = t.x + nx * t.R; s.z = t.z + nz * t.R; if (into > 0) { const e = into > 5 ? 1.35 : 1; s.vx += nx * into * e; s.vz += nz * into * e; if (into > 5 && !s.safe) { s.vx *= .35; s.vz *= .35; crash('tree'); } } }
+      for (const w of walls) if (s.x > w.a && s.x < w.b && s.z > w.c && s.z < w.d && inside(s.x, s.z, w.p)) {   // step back out through the nearest wall
+        const [, ex, ez, dx, dz] = edgePoint(s.x, s.z, w.p), l = Math.hypot(dx, dz) || 1; let nx = -dz / l, nz = dx / l; if (inside(ex + nx * .3, ez + nz * .3, w.p)) { nx = -nx; nz = -nz; }
+        s.x = ex + nx * .35; s.z = ez + nz * .35; const into = -(s.vx * nx + s.vz * nz); if (into > 0) { s.vx += nx * into * 1.2; s.vz += nz * into * 1.2; if (into > 5 && !s.safe) crash('wall'); } break; }
+    }
+  }
+  let acc = 0;
+  function step(dt, input) {
+    if (s.mode === 'lift') { const r = s.ride; r.s += dt * r.l.speed * r.l.boost; if (r.s >= r.l.total - 3) unload(); return; }
+    s.pushing = input.go; acc += dt; const y0 = s.y; let i = input; while (acc >= STEP) { sub(STEP, i); acc -= STEP; if (i.hop) i = { ...i, hop: false }; if (s.mode === 'lift') return; }
+    s.speed = Math.hypot(s.vx, s.vz, s.grounded ? s.g[0] * s.vx + s.g[1] * s.vz : s.vy); if (s.mode === 'ski') { s.top = Math.max(s.top, s.speed); s.drop += Math.max(0, y0 - s.y); }
+  }
+  const segs = map.runs.filter(r => r.name && r.diff);
+  function runAt(prev) {   // the run line you are closest to, with a little stickiness so names do not flicker
+    let best = null, bd = 32; for (const r of segs) { let d = 1e9; if (r.area) { if (inside(s.x, s.z, r.pts)) d = 18; } else for (let i = 1; i < r.pts.length; i++) { const [ax, az] = r.pts[i - 1], dx = r.pts[i][0] - ax, dz = r.pts[i][1] - az, t = clamp(((s.x - ax) * dx + (s.z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); d = Math.min(d, Math.hypot(s.x - ax - dx * t, s.z - az - dz * t)); } if (prev && r.name === prev.name) d -= 7; if (d < bd) { bd = d; best = r; } } return best; }
+  startBase();
+  return { s, step, place, startAt, startBase, nearLift, board, unload, leaveLift, runAt, chairs, inside, crash, bestWay };
+}

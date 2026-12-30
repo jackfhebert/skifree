@@ -4,6 +4,8 @@ import json, sys, os, math, numpy as np, tifffile
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 from pyproj import Transformer
+from shapely.geometry import LineString, Polygon
+from shapely.ops import polygonize, unary_union
 C = json.load(open(sys.argv[1])); RAW, OUT = sys.argv[2:4]; os.makedirs(OUT, exist_ok=True)
 cx, cy = C['center_utm']; N = C['core_size']; H = N/2; rng = np.random.default_rng(7)
 T = Transformer.from_crs(4326, C['epsg'], always_xy=True)
@@ -45,10 +47,18 @@ for x in E:
     elif 'building' in t and inside(P):
         A = abs(sum(P[i][0]*P[i-1][1]-P[i-1][0]*P[i][1] for i in range(len(P))))/2
         if A < 12: continue
+        # small sheds sitting on a lift terminal: the game draws its own station there
+        ends = [p for w in E if w['type'] == 'way' and w['tags'].get('aerialway') == 'chair_lift' for p in (loc(w['geometry'][0]['lon'], w['geometry'][0]['lat']), loc(w['geometry'][-1]['lon'], w['geometry'][-1]['lat']))]
+        if A < 420 and any(math.dist(q, p) < 16 for q in ends for p in P): continue
         blds.append(dict(name=t.get('name', ''), h=11 if A > 900 else 8 if A > 250 else 6 if A > 80 else 3.5, pts=r1(P[:-1])))
     elif t.get('amenity') == 'parking' and inside(P): lots.append(P)
     elif t.get('highway') in ('motorway', 'motorway_link', 'tertiary', 'secondary', 'residential', 'unclassified', 'service') and t.get('tunnel') != 'yes': roads.append((P, {'motorway': 12, 'tertiary': 8, 'secondary': 8}.get(t['highway'], 6)))
 peaks = [dict(name=x['tags']['name'], ele=x['tags'].get('ele'), p=r1([loc(x['lon'], x['lat'])])[0]) for x in E if x['type'] == 'node' and x['tags'].get('natural') in ('peak', 'saddle') and x['tags'].get('name')]
+# resort boundary: outer rings joined, with a little slack; runs that leave it are backcountry and dropped
+rings = [LineString([loc(p['lon'], p['lat']) for p in w['geometry']]) for x in json.load(open(f'{RAW}/area.json'))['elements'] for w in x['members'] if w['role'] == 'outer']
+area = unary_union([p.buffer(12) for p in polygonize(unary_union(rings))]); area = Polygon(area.exterior).simplify(1.5)
+gone = [r['name'] for r in runs if len(r['pts']) > 1 and LineString(r['pts']).intersection(area).length < .9*LineString(r['pts']).length]
+runs = [r for r in runs if r['name'] not in gone]; print('outside boundary:', gone); meta['boundary'] = r1(area.exterior.coords[:-1])
 def raster(f, s=1.0):
     im = Image.new('L', (int(N*s), int(N*s))); f(ImageDraw.Draw(im), lambda P: [((a+H)*s, (b+H)*s) for a, b in P]); return np.asarray(im)
 plow = raster(lambda d, q: ([d.line(q(P), 255, w, joint='curve') for P, w in roads], [d.polygon(q(P), 255) for P in lots])) > 0
@@ -58,6 +68,9 @@ liftmask = raster(lambda d, q: [d.line(q([tuple(p) for p in l['pts']]), 255, 13)
 # ---- trees: local maxima of the canopy map; NAIP fills forest the canopy map missed
 chm = np.load(f'{RAW}/canopy_v2.npy'); chm = np.maximum(chm, 0)
 clear = plow | nd.binary_dilation(bmask, iterations=3) | liftmask
+# keep the middle of each run line skiable (mapped lines can clip a tree); named tree runs are left alone
+for sel, w in ((('easy', 'novice', 'intermediate'), 8), (('advanced', 'expert'), 4)):
+    clear |= raster(lambda d, q: [d.line(q([tuple(p) for p in r['pts']]), 255, w) for r in runs if r['diff'] in sel and not r['area'] and 'rees' not in r['name']]) > 0
 chm[clear] = 0
 sm = nd.gaussian_filter(chm, .7); pk = (sm == nd.maximum_filter(sm, 5)) & (sm > 3)
 iy, ix = np.nonzero(pk); ht = sm[iy, ix]*1.05

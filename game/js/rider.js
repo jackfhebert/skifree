@@ -1,0 +1,72 @@
+// The skier you see: body, poses, tumbling, tracks and flying snow.
+import * as THREE from 'three';
+import { litMaterial, U, GLSL } from './common.js';
+import { merge, T } from './built.js';
+
+export const JACKETS = ['#e4572e', '#1fa3dc', '#f2b705', '#7a3fc4', '#2fa84f', '#e83f8e'];
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cap = (r, l) => new THREE.CapsuleGeometry(r, l, 4, 10), ball = r => new THREE.SphereGeometry(r, 14, 10);
+const lean = (x, y, z, rx = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, 0, rz)).setPosition(x, y, z);
+
+export function makeRider(terrain) {
+  const mat = litMaterial(0), group = new THREE.Group(), body = new THREE.Group(), upper = new THREE.Group(), legs = [], arms = []; group.add(body);
+  for (const s of [-1, 1]) {
+    const leg = new THREE.Group(); leg.position.set(s * .15, 0, 0); body.add(leg);
+    leg.add(new THREE.Mesh(merge([[box(.1, .025, 1.55), 0xf4f4f0, T(0, .04, -.08)], [box(.1, .03, .28), 0xe8442e, lean(0, .10, -.96, -.55)], [box(.104, .028, .3), 0x1b1f27, T(0, .042, .3)], [box(.14, .24, .3), 0x23272f, T(0, .18, 0)], [cap(.085, .3), 0x2b3346, lean(0, .45, -.05, .28)], [cap(.1, .28), 0x2b3346, lean(0, .74, -.04, -.32)]]), mat)); legs.push(leg);
+  }
+  upper.position.y = .88; body.add(upper);
+  const head = merge([[ball(.145), 0x20242c, T(0, .74, -.06)], [box(.25, .1, .1), 0xffb52e, T(0, .74, -.165)], [ball(.1), 0xf0c3a0, T(0, .665, -.10)]]); upper.add(new THREE.Mesh(head, mat));
+  const coat = new THREE.Mesh(merge([[cap(.19, .32), 0xffffff, lean(0, .3, -.03, -.18)], [box(.26, .36, .13), 0x2a2f3a, lean(0, .33, .19, -.18)]]), mat); upper.add(coat);
+  for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * .24, .5, -.06); a.add(new THREE.Mesh(merge([[cap(.065, .24), 0xffffff, lean(s * .03, -.15, -.03, .3, s * .2)], [cap(.055, .2), 0xffffff, lean(s * .07, -.31, -.18, 1.15)], [ball(.07), 0x1b1f27, T(s * .08, -.35, -.32)], [box(.02, 1.05, .02), 0xb9c0c8, lean(s * .1, -.62, .02, -.75)]]), mat)); upper.add(a); arms.push(a); }
+  const painted = [coat, ...arms.map(a => a.children[0])].map(m => [m.geometry.attributes.color, [...m.geometry.attributes.color.array]]);
+  function jacket(hex) { const c = new THREE.Color(hex); for (const [at, o] of painted) { for (let i = 0; i < at.count; i++) if (o[i * 3] > .99 && o[i * 3 + 1] > .99) at.setXYZ(i, c.r, c.g, c.b); at.needsUpdate = true; } }
+
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(.75, 20).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, uniforms: { a: { value: .5 } }, vertexShader: 'varying vec2 u; void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u; uniform float a; void main(){gl_FragColor=vec4(.12,.2,.36,a*smoothstep(1.,.1,length(u)));}' }));
+
+  // two ribbons of track behind the skis
+  const N = 700, tp = new Float32Array(N * 12 * 3), tg = new THREE.BufferGeometry(), ta = new THREE.BufferAttribute(tp, 3); ta.setUsage(THREE.DynamicDrawUsage); tg.setAttribute('position', ta);
+  const tracks = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0x7f9cc4, transparent: true, opacity: .55, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })); tracks.frustumCulled = false;
+  let ti = 0, prev = null;
+  function track(s) {
+    if (s.mode !== 'ski' || !s.grounded) { prev = null; return; }
+    const rx = Math.cos(s.h), rz = -Math.sin(s.h), w = .05 + Math.min(.16, s.slip * .03), e = []; for (const k of [-.15, .15]) for (const q of [-w, w]) { const x = s.x + rx * (k + q), z = s.z + rz * (k + q); e.push([x, terrain.height(x, z) + .035, z]); }
+    if (!prev) { prev = { x: s.x, z: s.z, e }; return; } if (Math.hypot(s.x - prev.x, s.z - prev.z) < .5) return;
+    let o = ti * 36; for (const k of [0, 2]) for (const v of [prev.e[k], prev.e[k + 1], e[k], e[k], prev.e[k + 1], e[k + 1]]) { tp[o++] = v[0]; tp[o++] = v[1]; tp[o++] = v[2]; } ti = (ti + 1) % N; ta.needsUpdate = true; prev = { x: s.x, z: s.z, e };
+  }
+  // snow spray
+  const P = 500, pp = new Float32Array(P * 3), pl = new Float32Array(P), pv = new Float32Array(P * 3), pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pp, 3)); pg.setAttribute('life', new THREE.BufferAttribute(pl, 1)); let pi = 0, owe = 0;
+  const spray = new THREE.Points(pg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: U, vertexShader: 'attribute float life; varying float l; void main(){ l=life; vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_PointSize=life<=0.?0.:min(90.,(1.35-life)*420./-p.z); }', fragmentShader: GLSL + 'varying float l; void main(){ float d=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(.93,.96,1.,.5*l*smoothstep(1.,.1,d)); }' })); spray.frustumCulled = false;
+  const puff = (x, y, z, vx, vy, vz, j) => { const i = pi++ % P, r = () => (Math.random() - .5) * j; pp.set([x + r() * .3, y + .1, z + r() * .3], i * 3); pv.set([vx + r(), vy + Math.random() * j * .6, vz + r()], i * 3); pl[i] = 1; };
+
+  const up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3(0, 1, 0), nq = new THREE.Quaternion(), yq = new THREE.Quaternion(), e = new THREE.Euler(); let crouch = 0, last = 'ski', wob = 0;
+  function update(s, dt) {
+    wob += dt; const v = Math.hypot(s.vx, s.vz), gnd = terrain.height(s.x, s.z);
+    n.lerp(e.isEuler && s.grounded && s.mode !== 'lift' ? new THREE.Vector3(-s.g[0], 1, -s.g[1]).normalize() : up, Math.min(1, dt * (s.grounded ? 14 : 2.5))).normalize(); nq.setFromUnitVectors(up, n); yq.setFromAxisAngle(up, s.h); group.quaternion.copy(nq).multiply(yq); group.position.set(s.x, s.y + .03, s.z);
+    body.rotation.set(0, 0, 0); body.position.set(0, 0, 0); upper.rotation.set(0, 0, 0); arms.forEach(a => a.rotation.set(0, 0, 0)); legs.forEach((l, i) => { l.rotation.set(0, 0, 0); l.position.y = 0; });
+    if (s.mode === 'lift') { group.quaternion.copy(yq); body.position.y = -.72; upper.rotation.x = .1; legs.forEach((l, i) => { l.rotation.x = .28 + Math.sin(wob * 1.6 + i * 2.2) * .07; l.position.z = -.12; }); arms.forEach(a => a.rotation.x = -.25); }
+    else if (s.mode === 'crash') { body.position.y = .45; body.rotation.set(-s.spin * .9, s.spin * .35, s.spin * .5); arms.forEach((a, i) => a.rotation.set(-1.4, 0, (i ? 1 : -1) * (1.5 + Math.sin(s.spin * 2)))); legs.forEach((l, i) => l.rotation.set(Math.sin(s.spin + i * 2) * .7, 0, (i ? 1 : -1) * .55)); }
+    else {
+      const air = s.air > .15; crouch += ((air ? .5 : s.tuck * .85 + Math.min(.3, v * .012)) - crouch) * Math.min(1, dt * 8); const roll = s.turn * Math.min(.62, v * .042);
+      body.rotation.z = roll; upper.rotation.set(-.12 - crouch * .85, -s.turn * .12, -roll * .45); upper.position.y = .88 - crouch * .14;
+      legs.forEach((l, i) => { const k = i ? 1 : -1; l.rotation.y = k * s.brake * .42; l.position.x = k * (.15 + s.brake * .2); l.rotation.x = air ? .22 : 0; });
+      const skate = v < 5 && s.pushing ? Math.sin(wob * 6) : 0; arms.forEach((a, i) => { a.rotation.x = -crouch * .7 + skate * .5; a.rotation.z = (i ? 1 : -1) * (air ? 1.1 : .12); }); if (skate) legs.forEach((l, i) => l.rotation.y = (i ? -1 : 1) * .25);
+      if (s.safe > 0 && last === 'crash') upper.rotation.y = Math.sin(wob * 14) * .3;   // shake the snow off
+    }
+    if (s.mode === 'crash' && last !== 'crash') for (let i = 0; i < 90; i++) puff(s.x, s.y + .3, s.z, s.vx * .4, 1.5, s.vz * .4, 6);
+    if (s.mode !== 'ski' || s.safe <= 0) last = s.mode;
+    blob.visible = s.mode !== 'lift'; blob.position.set(s.x, gnd + .06, s.z); blob.quaternion.setFromUnitVectors(up, new THREE.Vector3(-s.g[0], 1, -s.g[1]).normalize()); blob.scale.setScalar(1 + Math.min(2, (s.y - gnd) * .12)); blob.material.uniforms.a.value = .5 / (1 + (s.y - gnd) * .25);
+    track(s);
+    if (s.grounded && s.mode !== 'lift') { owe += dt * Math.min(170, s.mode === 'crash' ? v * 14 : s.slip * 26 + s.brake * v * 9 + (v > 12 ? v * 1.2 : 0)); while (owe > 1) { owe--; puff(s.x, s.y, s.z, s.vx * .55, .7 + s.slip * .22, s.vz * .55, 1 + s.slip * .3); } }
+    for (let i = 0; i < P; i++) if (pl[i] > 0) { pl[i] = Math.max(0, pl[i] - dt * 1.5); pv[i * 3 + 1] -= 5 * dt; for (let k = 0; k < 3; k++) pp[i * 3 + k] += pv[i * 3 + k] * dt; }
+    pg.attributes.position.needsUpdate = pg.attributes.life.needsUpdate = true;
+  }
+  return { objects: [group, blob, tracks, spray], group, jacket, update, clearTracks() { tp.fill(0); ta.needsUpdate = true; prev = null; } };
+}
+
+// The boundary: orange rope on bamboo poles.
+export function buildRope(map, terrain) {
+  const g = new THREE.Group(), P = map.boundary, pts = [];
+  for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 9)); for (let k = 0; k < n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n; pts.push(new THREE.Vector3(x, terrain.height(x, z), z)); } }
+  const pole = new THREE.InstancedMesh(merge([[new THREE.CylinderGeometry(.035, .045, 2.2, 6), 0xd8a24a, T(0, .7, 0)], [box(.02, .28, .4), 0xff5a1f, T(0, 1.55, .2)]]), litMaterial(0), pts.length); pts.forEach((p, i) => pole.setMatrixAt(i, new THREE.Matrix4().makeRotationY(i * 1.7).setPosition(p.x, p.y, p.z))); pole.frustumCulled = false;
+  const strip = []; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length], v = (a, h) => [a.x, a.y + h, a.z]; strip.push(...v(p, 1.32), ...v(p, 1.42), ...v(q, 1.32), ...v(q, 1.32), ...v(p, 1.42), ...v(q, 1.42)); });
+  const s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.Float32BufferAttribute(strip, 3)); g.add(pole, new THREE.Mesh(s, new THREE.MeshBasicMaterial({ color: 0xff6a1f, side: THREE.DoubleSide }))); return g;
+}

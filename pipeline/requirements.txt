@@ -7,3 +7,4 @@ lazrs
 pyproj
 rasterio
 scipy
+shapely

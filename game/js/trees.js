@@ -25,7 +25,9 @@ const material = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: U,
     vW=iPos.xyz+p; vN=n; vTip=tip; vSun=iMisc.z; vSeed=iMisc.y; vY=position.y; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
   fragmentShader: GLSL + `varying vec3 vN,vW,vL; varying float vTip,vSun,vSeed,vY;
   void main(){ vec3 n=normalize(vN); float d=distance(vW,cameraPosition);
-    float f=noise(vec2(atan(vL.z,vL.x)*9.+vSeed*40.,vL.y*5.)), f2=noise(vL.xz*11.+vL.y*13.);
+    if(focus.w>0.){ vec3 r=focus.xyz-cameraPosition; float L=length(r); r/=L; vec3 v=vW-cameraPosition; float k=dot(v,r); if(k>0.&&k<L-.8&&hash(floor(gl_FragCoord.xy)+3.)>smoothstep(.5,1.7,length(v-r*k))) discard; }
+    if(d<9. && hash(floor(gl_FragCoord.xy))>smoothstep(2.,9.,d)) discard;   // fade trees that block the camera
+    float f=noise(vec2(vL.x*5.+vL.y*3.1,vL.z*5.-vL.y*3.7)+vSeed*40.), f2=noise(vec2(vL.x*15.-vL.y*9.,vL.z*15.+vL.y*11.));
     vec3 a=mix(vec3(.030,.062,.050),vec3(.085,.125,.080),f*.7+.3*fract(vSeed*13.));
     float t=max(vTip,0.), nr=1.-smoothstep(80.,500.,d); float sn=smoothstep(.62,.98,t*.62+f*.30+f2*.28+vY*.08); sn=mix(smoothstep(.55,1.05,t*.75+vY*.35)*.55+.12*fract(vSeed*7.),sn,nr); 
     a=mix(a,vec3(.84,.88,.94),sn*.85); if(vTip<-.01) a=vec3(.10,.075,.06);
@@ -48,6 +50,10 @@ export function buildTrees(map, img, terrain, edge) {
     const o = (j * W + i) * 4, f = m.data[o + 1] / 255; let k = f > .5 ? f * 1.1 : 0;
     for (; R() < k; k--) add(x + R() * cs, z + R() * cs, 13 + R() * 19, m.data[o] / 255);
   }
+  // trunks in 8 m buckets, for collisions
+  const W8 = Math.ceil(map.coreSize / 8), key = (x, z) => Math.floor((z + C) / 8) * W8 + Math.floor((x + C) / 8), near = new Map();
+  for (const a of cells.values()) for (let i = 0; i < a.length; i += 7) { const x = a[i], z = a[i + 2]; if (Math.abs(x) >= C || Math.abs(z) >= C) continue; const k = key(x, z); near.has(k) ? near.get(k).push(x, z, a[i + 3]) : near.set(k, [x, z, a[i + 3]]); }
+  const hit = (x, z, r) => { for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const l = near.get(key(x + i * 8, z + j * 8)); if (l) for (let q = 0; q < l.length; q += 3) { const d = Math.hypot(l[q] - x, l[q + 1] - z), R = r + .12 + l[q + 2] * .012; if (d < R) return { x: l[q], z: l[q + 1], d, R }; } } return null; };
   const tiles = []; let n = 0;
   for (const a of cells.values()) {
     const c = a.length / 7, P = new Float32Array(c * 4), M = new Float32Array(c * 3); let lo = 1e9, hi = -1e9, sx = 0, sz = 0;
@@ -57,5 +63,5 @@ export function buildTrees(map, img, terrain, edge) {
     const geos = LODS.map(b => { const g = new THREE.InstancedBufferGeometry(); g.index = b.index; for (const k in b.attributes) g.setAttribute(k, b.attributes[k]); g.setAttribute('iPos', ip); g.setAttribute('iMisc', im); g.instanceCount = c; g.boundingSphere = sp; return g; });
     const mesh = new THREE.Mesh(geos[2], material); mesh.matrixAutoUpdate = false; group.add(mesh); tiles.push({ mesh, geos, cen }); n += c;
   }
-  return { group, count: n, update(cam) { for (const t of tiles) { const q = t.cen.distanceTo(cam); t.mesh.geometry = t.geos[q < 230 ? 0 : q < 700 ? 1 : 2]; } } };
+  return { group, count: n, hit, update(cam) { for (const t of tiles) { const q = t.cen.distanceTo(cam); t.mesh.geometry = t.geos[q < 230 ? 0 : q < 700 ? 1 : 2]; } } };
 }

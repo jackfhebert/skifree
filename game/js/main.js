@@ -3,6 +3,8 @@ import { U, GLSL, setSun, loadPixels } from './common.js';
 import { buildTerrain } from './terrain.js';
 import { buildTrees } from './trees.js';
 import { buildLifts, buildBuildings, buildRuns, DIFF } from './built.js';
+import { makeSkier } from './ski.js';
+import { makeRider, buildRope, JACKETS } from './rider.js';
 
 const $ = id => document.getElementById(id), DATA = 'data/alpental/', EDGE = 3900, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const FILES = { core: 'core_h.png', mid: 'mid_h.png', far: 'far_h.png', shade: 'core_shade.webp', mask: 'core_mask.webp', bump: 'core_bump.webp', midTex: 'mid_tex.webp', trees: 'trees.png' };
@@ -15,13 +17,15 @@ async function start() {
   setSun(map.sun);
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .60;
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(58, 1, 2, 140000); cam.rotation.order = 'YXZ';
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(58, 1, .6, 140000); cam.rotation.order = 'YXZ';
   say('Shaping the snow', .65); await pause();
   const terrain = buildTerrain(map, img, EDGE); scene.add(terrain.group);
   say('Planting trees', .8); await pause();
   const trees = buildTrees(map, img, terrain, EDGE); scene.add(trees.group);
   say('Starting the lifts', .92); await pause();
-  const lifts = buildLifts(map, terrain), runs = buildRuns(map, terrain); scene.add(lifts.group, buildBuildings(map, terrain), runs);
+  const lifts = buildLifts(map, terrain), runs = buildRuns(map, terrain); scene.add(lifts.group, buildBuildings(map, terrain), runs, buildRope(map, terrain));
+  const ski = makeSkier({ map, terrain, trees, lifts: lifts.lifts }), S = ski.s, rider = makeRider(terrain); scene.add(...rider.objects);
+  let mode = 'ski';
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: U,
     vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position*1000.,1.); gl_Position=p; }',
     fragmentShader: GLSL + `varying vec3 d; void main(){ vec3 v=normalize(d), c=skyColor(v); vec2 p=v.xz/(v.y+.12);
@@ -48,13 +52,14 @@ async function start() {
   const aim = (from, to) => { const d = to.clone().sub(from); return [Math.atan2(-d.x, -d.z), Math.atan2(d.y, Math.hypot(d.x, d.z))]; };
   const mark = b => document.querySelectorAll('nav .on').forEach(x => x.classList.remove('on')) || b?.classList.add('on');
   function go(i, now) {
+    setMode('fly');
     const [, eye, to] = VIEWS[i], [y, p] = aim(eye, to); ride = null; vel.set(0, 0, 0); mark($('places').children[i]);
     if (now || matchMedia('(prefers-reduced-motion:reduce)').matches) { cam.position.copy(eye); yaw.y = y; yaw.p = p; tween = null; return; }
     let dy = (y - yaw.y) % (2 * Math.PI); if (dy > Math.PI) dy -= 2 * Math.PI; if (dy < -Math.PI) dy += 2 * Math.PI;
     tween = { t: 0, a: cam.position.clone(), b: eye, y0: yaw.y, dy, p0: yaw.p, dp: p - yaw.p, lift: Math.min(500, cam.position.distanceTo(eye) * .18) };
   }
   VIEWS.forEach(([n], i) => { const b = document.createElement('button'), k = document.createElement('kbd'); k.textContent = i + 1; b.append(k, n); b.onclick = () => { go(i); $('view').focus(); }; $('places').append(b); });
-  for (const l of lifts.lifts) if (l.seat) { const b = document.createElement('button'); b.textContent = 'Ride ' + l.name; b.onclick = () => { tween = null; ride = { l, s: 0 }; mark(b); yaw.y = Math.atan2(-l.dir.x, -l.dir.z); yaw.p = .12; $('view').focus(); }; $('rides').append(b); }
+  for (const l of lifts.lifts) if (l.seat) { const b = document.createElement('button'); b.textContent = 'Ride ' + l.name; b.onclick = () => { setMode('fly'); tween = null; ride = { l, s: 0 }; mark(b); yaw.y = Math.atan2(-l.dir.x, -l.dir.z); yaw.p = .12; $('view').focus(); }; $('rides').append(b); }
 
   // ---- names
   const tags = [], box = $('labels'), tag = (text, p, cls, c) => { const e = document.createElement('span'); e.textContent = text; if (cls) e.className = cls; if (c) e.style.setProperty('--c', c); box.append(e); tags.push({ e, p, cls, w: text.length * 8 + 22 }); };
@@ -76,30 +81,72 @@ async function start() {
   const setHide = v => document.querySelectorAll('header,nav,footer').forEach(e => e.hidden = v);
   $('names').onclick = () => setNames(!names_); $('hide').onclick = () => setHide(true);
 
+  // ---- skiing or flying
+  const STARTS = [['Base area', () => ski.startBase()], ...['Sessel', 'Armstrong Express', 'Internationale', 'Edelweiss'].filter(n => L[n]).map(n => ['Top of ' + n.replace(' Express', ''), () => ski.startAt(L[n])])];
+  const camp = V(0, 0, 0), look = V(0, 0, 0), aimAt = V(0, 0, 0); let camH = 0, snap = true, orbit = 0, orbitP = 0, color = 0, run = null, runT = 0, hop = false, msgId = 0, msgT = 0;
+  function begin(i) { setMode('ski'); ski.leaveLift(); STARTS[i][1](); rider.clearTracks(); snap = true; mark($('starts').children[i]); cv.focus(); }
+  STARTS.forEach(([n], i) => { const b = document.createElement('button'), k = document.createElement('kbd'); k.textContent = i + 1; b.append(k, n); b.onclick = () => begin(i); $('starts').append(b); });
+  function setMode(m) { if (m === mode) return; mode = m; tween = ride = null; vel.set(0, 0, 0); keys.clear(); if (m === 'ski') snap = true; else { U.focus.value.w = 0; ski.leaveLift(); yaw.p = Math.max(-.6, cam.rotation.x); yaw.y = cam.rotation.y; } mark(); document.body.dataset.mode = m; rider.objects.forEach(o => o.visible = m === 'ski'); $('mode').lastChild.textContent = m === 'ski' ? 'Fly around' : 'Back to skiing'; }
+  const setColor = i => { color = (i + JACKETS.length) % JACKETS.length; rider.jacket(JACKETS[color]); try { localStorage.jacket = color; } catch {} };
+  let saved = 0; try { saved = +localStorage.jacket || 0; } catch {} setColor(saved);
+  $('mode').onclick = () => { setMode(mode === 'ski' ? 'fly' : 'ski'); cv.focus(); }; $('jacket').onclick = () => { setColor(color + 1); cv.focus(); };
+  const useLift = () => { if (S.mode === 'lift') return ski.unload(), snap = true; const l = S.mode === 'ski' && ski.nearLift(); if (l) { ski.board(l); mark(); } };
+  const again = () => { ski.leaveLift(); S.home ? ski.startAt(S.home) : ski.startBase(); rider.clearTracks(); snap = true; };
+  const SHAPE = { novice: 'green', easy: 'green', intermediate: 'blue', advanced: 'black', expert: 'black two', extreme: 'black two' };
+  function skiCamera(dt) {
+    const onLift = S.mode === 'lift', v = Math.hypot(S.vx, S.vz);
+    if (onLift) { S.ride.l.seat(S.ride.s, q); S.x = q.x; S.y = q.y - .45; S.z = q.z; S.vx = S.vz = 0; }
+    rider.update(S, dt); U.focus.value.set(S.x, S.y + 1, S.z, 1);
+    // follow where you are going, not every twitch of the skis
+    let want = S.h; if (!onLift && v > 3) { let d = Math.atan2(-S.vx, -S.vz) - S.h; d = Math.atan2(Math.sin(d), Math.cos(d)); want = S.h + (Math.abs(d) < 1.6 ? d * .5 : 0); }
+    if (snap) camH = want; let d = want - camH; d = Math.atan2(Math.sin(d), Math.cos(d)); camH += d * Math.min(1, dt * (S.mode === 'crash' ? .6 : 3.2));
+    if (!drag) { orbit *= Math.exp(-dt * 1.4); orbitP *= Math.exp(-dt * 1.4); }
+    const a = camH + orbit, back = onLift ? 6.5 : 6.2 + v * .11, high = (onLift ? 1.6 : 2.7 + v * .035) + orbitP * 7;
+    aimAt.set(S.x + Math.sin(a) * back, S.y + high, S.z + Math.cos(a) * back); const floor = terrain.height(aimAt.x, aimAt.z) + 1.3; aimAt.y = Math.max(aimAt.y, floor);
+    if (snap) camp.copy(aimAt); else { const k = 1 - Math.exp(-dt * 9); camp.x += (aimAt.x - camp.x) * k; camp.z += (aimAt.z - camp.z) * k; camp.y += (aimAt.y - camp.y) * (1 - Math.exp(-dt * 7)); }
+    camp.y = Math.max(camp.y, terrain.height(camp.x, camp.z) + .9);
+    const ahead = 5 + v * .3, gy = terrain.height(S.x - Math.sin(a) * ahead, S.z - Math.cos(a) * ahead); aimAt.set(S.x - Math.sin(a) * ahead, onLift ? S.y + .6 : Math.max(S.y - ahead * .75, Math.min(S.y + 2, gy + 1)), S.z - Math.cos(a) * ahead);
+    if (snap) look.copy(aimAt); else look.lerp(aimAt, 1 - Math.exp(-dt * 8)); snap = false;
+    cam.position.copy(camp); cam.lookAt(look); const fov = 60 + Math.min(14, Math.max(0, v - 8) * .8); if (Math.abs(fov - cam.fov) > .05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix(); }
+  }
+  function hud(dt) {
+    $('speed').textContent = Math.round(S.speed * 2.23694); $('drop').textContent = Math.round(S.drop * 3.28084).toLocaleString('en-US'); $('best').textContent = Math.round(S.top * 2.23694); $('crashes').textContent = S.crashes; $('crashword').textContent = S.crashes === 1 ? 'crash' : 'crashes';
+    if ((runT -= dt) < 0) { runT = .2; const r = S.mode === 'ski' ? ski.runAt(run) : null; if (r !== run) { run = r; $('run').hidden = !r; if (r) { $('run').lastElementChild.textContent = r.name; $('run').firstElementChild.className = SHAPE[r.diff] || 'orange'; } }
+      const l = S.mode === 'ski' && ski.nearLift(); $('prompt').hidden = !(l || S.mode === 'lift'); $('prompt').lastElementChild.textContent = S.mode === 'lift' ? `Riding ${S.ride.l.name}. Skip to the top` : l ? `Ride ${l.name}` : ''; }
+    if (S.msg && S.msg.id !== msgId) { msgId = S.msg.id; msgT = S.msg.kind === 'crash' ? 2.6 : 2; $('msg').textContent = S.msg.text; $('msg').className = S.msg.kind; } msgT -= dt; $('msg').hidden = msgT <= 0;
+  }
+
   // ---- input
   const cv = $('view');
   cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); cv.focus(); };
-  cv.onpointermove = e => { if (!drag) return; const k = .0032; yaw.y += (e.clientX - drag[0]) * k; yaw.p = Math.max(-1.5, Math.min(1.5, yaw.p + (e.clientY - drag[1]) * k)); drag = [e.clientX, e.clientY]; tween = null; };
+  cv.onpointermove = e => { if (!drag) return; const k = .0032; if (mode === 'ski') { orbit += (e.clientX - drag[0]) * k * 1.6; orbitP = Math.max(-.3, Math.min(1.6, orbitP + (e.clientY - drag[1]) * k)); drag = [e.clientX, e.clientY]; return; } yaw.y += (e.clientX - drag[0]) * k; yaw.p = Math.max(-1.5, Math.min(1.5, yaw.p + (e.clientY - drag[1]) * k)); drag = [e.clientX, e.clientY]; tween = null; };
   cv.onpointerup = cv.onpointercancel = () => drag = null;
   cv.addEventListener('wheel', e => { e.preventDefault(); speed = Math.max(8, Math.min(500, speed * Math.exp(-e.deltaY * .0012))); }, { passive: false });
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.code; 
+    if (mode === 'ski') { if (/^Digit[1-9]$/.test(k)) return STARTS[+k[5] - 1] && begin(+k[5] - 1);
+      if (k === 'Space') { e.preventDefault(); if (!e.repeat) hop = true; return; } if (k === 'KeyF') return e.repeat || useLift(); if (k === 'KeyR') return again(); }
+    if (e.repeat && /Key[VC]/.test(k)) return; if (k === 'KeyV') return setMode(mode === 'ski' ? 'fly' : 'ski'); if (k === 'KeyC' && mode === 'ski') return setColor(color + 1);
     if (/^Digit[1-9]$/.test(k) && VIEWS[+k[5] - 1]) return go(+k[5] - 1);
     if (e.repeat && /Key[NH]/.test(k)) return;
     if (k === 'KeyN') setNames(!names_); else if (k === 'KeyH') setHide(!document.querySelector('nav').hidden);
-    if (/^(Key[WASDQE]|Arrow|Shift)/.test(k)) { keys.add(k); if (!/^Shift/.test(k)) { tween = ride = null; mark(); } if (/^Arrow/.test(k)) e.preventDefault(); }
+    if (/^(Key[WASDQE]|Arrow|Shift)/.test(k)) { keys.add(k); if (!/^Shift/.test(k)) { tween = ride = null; if (mode === 'fly') mark(); } if (/^Arrow/.test(k)) e.preventDefault(); }
   });
   addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 
   let ratio = Math.min(devicePixelRatio, 2);
   const size = () => { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
-  addEventListener('resize', size); size(); go(0, true);
+  addEventListener('resize', size); size(); document.body.dataset.mode = 'ski'; begin(0);
+  $('prompt').onclick = () => { useLift(); cv.focus(); };
 
   const has = (...k) => k.some(x => keys.has(x)) ? 1 : 0, COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], want = V(0, 0, 0), up = V(0, 1, 0);
   let last = performance.now(), clock = 0, slow = 0, frames = 0;
   function frame(now) {
     const raw = (now - last) / 1000, dt = Math.min(raw, .1); last = now; clock += dt; U.time.value = clock;
-    if (tween) {
+    lifts.tick(dt);
+    if (mode === 'ski') {
+      ski.step(dt, { steer: has('KeyA', 'ArrowLeft') - has('KeyD', 'ArrowRight'), go: has('KeyW', 'ArrowUp'), brake: has('KeyS', 'ArrowDown'), hop }); hop = false; skiCamera(dt); hud(dt); yaw.y = cam.rotation.y; yaw.p = cam.rotation.x;
+    } else if (tween) {
       tween.t = Math.min(1, tween.t + dt / 2.6); const k = tween.t ** 2 * (3 - 2 * tween.t); cam.position.lerpVectors(tween.a, tween.b, k); cam.position.y += Math.sin(Math.PI * k) * tween.lift;
       yaw.y = tween.y0 + tween.dy * k; yaw.p = tween.p0 + tween.dp * k; if (tween.t === 1) tween = null;
     } else if (ride) {
@@ -110,15 +157,15 @@ async function start() {
       vel.lerp(want, 1 - Math.exp(-dt * 6)); cam.position.addScaledVector(vel, dt);
       cam.position.x = Math.max(-7000, Math.min(7000, cam.position.x)); cam.position.z = Math.max(-7000, Math.min(7000, cam.position.z)); cam.position.y = Math.min(cam.position.y, 5000);
     }
-    cam.position.y = Math.max(cam.position.y, terrain.height(cam.position.x, cam.position.z) + 2.6);
-    cam.rotation.set(yaw.p, yaw.y, 0); cam.updateMatrixWorld();
-    terrain.update(cam.position); trees.update(cam.position); lifts.tick(clock); renderer.render(scene, cam); drawTags();
+    if (mode === 'fly') { cam.position.y = Math.max(cam.position.y, terrain.height(cam.position.x, cam.position.z) + 2.6); cam.rotation.set(yaw.p, yaw.y, 0); if (cam.fov !== 58) { cam.fov = 58; cam.updateProjectionMatrix(); } }
+    cam.updateMatrixWorld();
+    terrain.update(cam.position); trees.update(cam.position); renderer.render(scene, cam); drawTags();
     // drop resolution, not trees, if the computer struggles
     if (document.visibilityState === 'visible' && raw < 1) { frames++; if (raw > .03) slow++; if (frames === 90) { if (slow > 60 && ratio > .75) { ratio = Math.max(.75, ratio * .8); size(); } frames = slow = 0; } }
-    if ((now / 250 | 0) !== ((now - raw * 1000) / 250 | 0)) $('where').textContent = `${Math.round(cam.position.y * 3.28084).toLocaleString('en-US')} ft, facing ${COMPASS[Math.round(((-yaw.y * 180 / Math.PI) % 360 + 360) / 45) % 8]}`;
+    if ((now / 250 | 0) !== ((now - raw * 1000) / 250 | 0)) $('where').textContent = `${Math.round((mode === 'ski' ? S.y : cam.position.y) * 3.28084).toLocaleString('en-US')} ft, facing ${COMPASS[Math.round(((-yaw.y * 180 / Math.PI) % 360 + 360) / 45) % 8]}`;
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame); say('Ready', 1); $('loading').classList.add('done'); setHide(false);
-  window.lookTest = { go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
+  window.lookTest = { ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
 }
 start().catch(e => { console.error(e); $('status').textContent = 'The mountain could not load: ' + e.message; });

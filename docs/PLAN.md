@@ -2,7 +2,7 @@
 
 **Goal:** the boys learn the real layout of Alpental, Crystal Mountain and Alpine
 Meadows by skiing them. Easy and silly to play, accurate where it matters.
-**Status:** step 1, the Alpental look test, is built and awaiting your verdict.
+**Status:** step 1 (Alpental look test) passed. Step 2 (ski test) is built and awaiting the boys' verdict.
 
 ## Can real data carry this? Yes.
 
