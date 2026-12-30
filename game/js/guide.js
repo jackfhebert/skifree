@@ -1,6 +1,8 @@
 // Finds the way: joins the real runs into a network, so any spot knows how to ski to each lift.
 const HARD = { novice: 1, easy: 1, intermediate: 1.1, advanced: 2.2, expert: 6, extreme: 8 };   // take the easier way home when there is one
 
+export const liftName = l => l.kind === 'gondola' ? l.name.replace('Mt. Rainier ', '') : `${l.name.replace(' Express', '')} lift`;   // what a sign calls it
+
 export function makeGuide({ map, terrain, chairs, inside, bases }) {
   const H = terrain.base, N = [], grid = new Map(), CELL = 30, key = (x, z) => Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
   for (const r of [...map.runs, ...(map.links || []).map(l => ({ name: '', ...l }))]) { if (r.area || r.pts.filter(p => inside(...p)).length < r.pts.length * .8) continue; let prev = null;
@@ -10,8 +12,10 @@ export function makeGuide({ map, terrain, chairs, inside, bases }) {
   const link = (a, b, d, w) => { const up = Math.max(0, b.y - a.y); if (up > 2 + d * .25) return; b.into.push([a, d * w + up * 12, Math.max(0, up - d * .08)]); };   // a to b, climbing is slow
   const cross = (a, b, c, d) => { const s = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); return s(a, b, c) !== s(a, b, d) && s(c, d, a) !== s(c, d, b); };
   const blocked = (a, b) => map.buildings.some(w => { const cx = w.pts[0][0], cz = w.pts[0][1]; if (Math.hypot(cx - (a.x + b.x) / 2, cz - (a.z + b.z) / 2) > 400) return false; return w.pts.some((p, i) => [0, 3, -3].some(o => { const l = Math.hypot(b.x - a.x, b.z - a.z) || 1, ox = -(b.z - a.z) / l * o, oz = (b.x - a.x) / l * o; return cross([a.x + ox, a.z + oz], [b.x + ox, b.z + oz], p, w.pts[(i + 1) % w.pts.length]); })); });   // room for a skier either side
+  const roped = (a, b) => { if (!inside(a.x, a.z) || !inside(b.x, b.z)) return false; const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 5); for (let i = 1; i < n; i++) if (!inside(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) return true; return false; };   // the boundary cuts between them
+  const barred = (a, b) => blocked(a, b) || roped(a, b);
   const by = new Set(); for (const w of map.buildings) for (const [x, z] of w.pts) for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) by.add(key(x + i * CELL, z + j * CELL));   // cells with a building nearby
-  for (const a of N) { const w = HARD[a.r.diff] || 1.3; if (a.after) { const d = Math.hypot(a.after.x - a.x, a.after.z - a.z); link(a, a.after, d, w); link(a.after, a, d, w * 1.2); } near(a.x, a.z, a.after ? 24 : 72, (b, d) => { if (b.r !== a.r && !(d > 4 && by.has(key(a.x, a.z)) && blocked(a, b))) link(a, b, d + 2, 1.6); }); }
+  for (const a of N) { const w = HARD[a.r.diff] || 1.3; if (a.after) { const d = Math.hypot(a.after.x - a.x, a.after.z - a.z); link(a, a.after, d, w); if (!a.r.oneway) link(a.after, a, d, w * 1.2); } near(a.x, a.z, a.after ? 24 : 72, (b, d) => { if (b.r !== a.r && !(d > 4 && by.has(key(a.x, a.z)) && blocked(a, b)) && !(d > 12 && roped(a, b))) link(a, b, d + 2, 1.6); }); }
   // neighbouring lifts on the flat: you can skate from one to the next
   const flat = { name: '', diff: 'easy' }, stops = chairs.map(l => { const a = { id: N.length, x: l.base.x, z: l.base.z, y: H(l.base.x, l.base.z), r: flat, into: [] }; N.push(a); near(a.x, a.z, 60, (b, d) => { if (blocked(a, b)) return; link(a, b, d + 2, 1.6); link(b, a, d + 2, 1.6); }); (grid.get(key(a.x, a.z)) || grid.set(key(a.x, a.z), []).get(key(a.x, a.z))).push(a); return a; });
   const add = (x, z) => { const n = { id: N.length, x, z, y: H(x, z), r: flat, into: [] }; N.push(n); (grid.get(key(x, z)) || grid.set(key(x, z), []).get(key(x, z))).push(n); return n; };
@@ -23,25 +27,26 @@ export function makeGuide({ map, terrain, chairs, inside, bases }) {
   const ways = new Map(chairs.map(l => { const cost = new Float64Array(N.length).fill(Infinity), next = new Array(N.length).fill(null), climb = new Float64Array(N.length), heap = [], by = H(l.base.x, l.base.z);
     const push = e => { heap.push(e); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
     const pop = () => { const t = heap[0], e = heap.pop(); if (heap.length) { heap[0] = e; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[i][0] <= heap[c][0]) break; [heap[c], heap[i]] = [heap[i], heap[c]]; i = c; } } return t; };
-    near(l.base.x, l.base.z, 110, (n, d) => { const up = Math.max(0, by - n.y); if (up < 2 + d * .12) { climb[n.id] = up; cost[n.id] = d * 1.6 + up * 12; push([cost[n.id], n]); } });
+    near(l.base.x, l.base.z, 110, (n, d) => { const up = Math.max(0, by - n.y); if (up < 2 + d * .12 && (d < 24 || !barred(n, l.base))) { climb[n.id] = up; cost[n.id] = d * 1.6 + up * 12; push([cost[n.id], n]); } });
     while (heap.length) { const [c, n] = pop(); if (c > cost[n.id]) continue; for (const [a, w, up] of n.into) if (c + w < cost[a.id] && climb[n.id] + up < 25) { climb[a.id] = climb[n.id] + up; cost[a.id] = c + w; next[a.id] = n; push([c + w, a]); } }
     return [l, { cost, next }]; }));
 
   // the best way to a lift from here: the point to aim for, how far it is, and the named run it uses
   function route(l, x, z, y, reach = 110, look = 40) {
-    const { cost, next } = ways.get(l), straight = Math.hypot(l.base.x - x, l.base.z - z); let best = null, bc = Infinity;
-    near(x, z, reach, (n, d) => { const up = n.y - y; if (up > 2 + d * .08) return; const c = cost[n.id] + d * 1.6 + Math.max(0, up) * 12; if (c < bc) { bc = c; best = n; } });
-    if (straight < 60) return { cost: straight, far: straight, x: l.base.x, z: l.base.z, run: null }; if (!best) return null;
-    let far = Math.hypot(best.x - x, best.z - z), n = best, aim = far >= look ? best : null; const runs = new Map(), at = [x, z];
-    for (let q = next[n.id]; q; q = next[q.id]) { const d = Math.hypot(q.x - n.x, q.z - n.z); far += d; if (q.r.name) runs.set(q.r, (runs.get(q.r) || 0) + d); if (!aim && Math.hypot(q.x - at[0], q.z - at[1]) >= look) aim = q; n = q; }
-    far += Math.hypot(l.base.x - n.x, l.base.z - n.z); aim ||= l.base; const run = [...runs].find(([, d]) => d > 60)?.[0] || null;
+    const { cost, next } = ways.get(l), straight = Math.hypot(l.base.x - x, l.base.z - z); let best = null, bc = Infinity; const walls = by.has(key(x, z)), opts = [];
+    near(x, z, reach, (n, d) => { const up = n.y - y; if (up > 2 + d * .08) return; const c = cost[n.id] + d * 1.6 + Math.max(0, up) * 12; if (walls) { if (c < Infinity) opts.push([c, n]); } else if (c < bc) { bc = c; best = n; } });
+    if (walls && opts.length) { opts.sort((a, b) => a[0] - b[0]); [bc, best] = opts.find(o => !barred({ x, z }, o[1])) || opts[0]; }   // by a building: head for somewhere you can get to
+    if (straight < 60 && (straight < 24 || !blocked({ x, z }, l.base))) return { cost: straight, far: straight, x: l.base.x, z: l.base.z, run: null }; if (!best) return null;
+    let far = Math.hypot(best.x - x, best.z - z), n = best, aim = far >= look ? best : null, seen = best; const runs = new Map(), at = [x, z];
+    for (let q = next[n.id]; q; q = next[q.id]) { const d = Math.hypot(q.x - n.x, q.z - n.z); far += d; if (q.r.name) runs.set(q.r, (runs.get(q.r) || 0) + d); if (!aim) { if (walls && barred({ x, z }, q)) aim = Math.hypot(seen.x - x, seen.z - z) > 4 ? seen : q; else if (Math.hypot(q.x - at[0], q.z - at[1]) >= look) aim = q; seen = q; } n = q; }
+    far += Math.hypot(l.base.x - n.x, l.base.z - n.z); aim ||= walls && Math.hypot(seen.x - x, seen.z - z) > 4 && barred({ x, z }, l.base) ? seen : l.base; const run = [...runs].find(([, d]) => d > 60)?.[0] || null;
     return { cost: bc, far, x: aim.x, z: aim.z, run };
   }
   // signs at the top of a lift: the base, a lift that goes higher, and runs that start here
   function signs(l, x, z) {
     const y = H(x, z), out = [], used = new Set(), homes = chairs.filter(c => bases[c.name]); let higher = [];
     for (const c of chairs) { const label = bases[c.name], up = c !== l && H(c.top.x, c.top.z) > H(l.top.x, l.top.z) + 40; if (!label && !up && c !== l) continue; if (!label && homes.some(h => Math.hypot(c.base.x - h.base.x, c.base.z - h.base.z) < 150)) continue;
-      const r = route(c, x, z, y); if (r) (label || c === l ? out : higher).push({ lift: c, title: label || (c === l ? `${c.name} lift again` : `${c.name} lift`), run: r.run, x: r.x, z: r.z, far: r.far, rank: label || c !== l ? 0 : 2 }); }
+      const r = route(c, x, z, y); if (r) (label || c === l ? out : higher).push({ lift: c, title: label || (c === l ? `${liftName(c)} again` : liftName(c)), run: r.run, x: r.x, z: r.z, far: r.far, rank: label || c !== l ? 0 : 2 }); }
     out.push(...higher.sort((a, b) => a.far - b.far).slice(0, 2)); for (const o of out) if (o.run) used.add(o.run.name);
     const starts = []; near(x, z, 100, (n, d) => { if (n.first && n.r.name && n.r.diff && n.y < y + 4) starts.push([d, n]); });
     for (const [, n] of starts.sort((a, b) => a[0] - b[0])) { if (used.has(n.r.name)) continue; used.add(n.r.name); let e = n; while (e.after && Math.hypot(e.x - x, e.z - z) < 40) e = e.after; out.push({ lift: null, title: n.r.name, run: n.r, x: e.x, z: e.z, rank: 1 }); }

@@ -33,6 +33,15 @@ export const MOUNTAINS = {
       ['Back side', on(W.base.x + 350, W.base.z + 450, 420), on(W.top.x, W.top.z, 0)],
       ['Top of Scott', down(C, 30, 14, 14), on(lx, lz, 40)],
       ['Lake Tahoe', by(K, -60, 10, 40), V(12000, 1900, K.top.z + 2500)]]; } },
+  crystal: { name: 'Crystal Mountain', blurb: 'Huge, with Mt. Rainier next door. 9 chairlifts and a gondola', data: 'crystal', home: 'Chinook Express', bases: { 'Chinook Express': 'Base' }, starts: ['Mt. Rainier Gondola', 'Chinook Express', 'Rainier Express', 'Forest Queen Express', 'Green Valley', 'Northway', 'Chair 6', 'Quicksilver'],
+    views({ map, V, on, by, down, L }) { const [lx, lz] = map.places.lodge, G = L['Mt. Rainier Gondola'], C = L['Chair 6'], Q = L['Forest Queen Express'], N = L['Northway'], Y = L['Green Valley'], [rx, rz] = map.places.rainier; return [
+      ['Parking lot', on(...map.places.lot, 8), on(G.top.x + 300, G.top.z, 60)],
+      ['Trail map view', on(lx + 1500, lz + 100, 900), on(G.top.x + 500, G.top.z + 250, 0)],
+      ['Mt. Rainier', by(G, -70, 30, 25), V(rx, 3000, rz)],
+      ['Campbell Basin', on(Q.base.x + 100, Q.base.z - 150, 330), on(C.top.x, C.top.z, 0)],
+      ['Green Valley', on(Y.base.x + 250, Y.base.z - 200, 160), on(Y.top.x, Y.top.z, 0)],
+      ['Northway', on(N.base.x + 500, N.base.z - 100, 420), on(N.top.x, N.top.z, 0)],
+      ['Top of Chair 6', down(C, 30, 14, 14), on(lx, lz, 40)]]; } },
 };
 // Pick from the address (#west) or the main screen. "Change mountain" comes back here.
 export function choose() {

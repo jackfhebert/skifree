@@ -1,5 +1,6 @@
 // What the skier sees of the guide: signs at the top of a lift, a lift finder, and markers over lift bases.
 import * as THREE from 'three';
+import { liftName } from './guide.js';
 const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 12h-6v10H9V12H3z"/></svg>';
 const feet = m => m < 480 ? `${Math.max(10, Math.round(m * 3.28084 / 10) * 10).toLocaleString('en-US')} ft` : `${(m / 1609.34).toFixed(1)} mi`;
 const words = a => { const d = Math.abs(a) * 57.3; return d < 25 ? 'Straight' : d > 165 ? 'Behind you' : (d > 115 ? 'Turn around ' : '') + (a > 0 ? 'right' : 'left'); };
@@ -21,7 +22,7 @@ export function makeSigns({ guide, ski, terrain, cam, shape, visible }) {
   function next() { const c = choices(); if (c.length) pick(c[(c.indexOf(goal) + 1) % c.length], true); }
   chip.onclick = () => { next(); $('view').focus(); };
 
-  const marks = ski.chairs.map(l => { const e = document.createElement('span'); e.className = 'base'; e.innerHTML = '<b></b> <i></i>'; e.firstChild.textContent = `${short(l)} lift`; e.style.display = 'none'; $('labels').append(e); return { l, e, p: new THREE.Vector3(l.base.x, terrain.height(l.base.x, l.base.z) + 9, l.base.z), w: 0 }; }), q = new THREE.Vector3();
+  const marks = ski.chairs.map(l => { const e = document.createElement('span'); e.className = 'base'; e.innerHTML = '<b></b> <i></i>'; e.firstChild.textContent = liftName(l); e.style.display = 'none'; $('labels').append(e); return { l, e, p: new THREE.Vector3(l.base.x, terrain.height(l.base.x, l.base.z) + 9, l.base.z), w: 0 }; }), q = new THREE.Vector3();
   function update(dt, on) {
     const skiing = on && S.mode !== 'lift', yaw = cam.rotation.y;
     if (skiing && (t -= dt) < 0) { t = .25; way = goal && guide.route(goal, S.x, S.z, S.y);
@@ -30,7 +31,7 @@ export function makeSigns({ guide, ski, terrain, cam, shape, visible }) {
     if (top && Math.hypot(S.x - top.x, S.z - top.z) > 16) clear();   // clear the view once you set off
     box.hidden = !(skiing && top && list.length); $('hud').classList.toggle('choosing', !box.hidden); chip.hidden = !(skiing && box.hidden && goal && way && !ski.nearLift());
     if (!box.hidden) for (const o of list) { const a = turn(o.x, o.z, yaw); o.e.firstChild.style.transform = `rotate(${a}rad)`; const w = words(a); if (o.w !== w) { o.w = w; o.e.setAttribute('aria-label', `${w}: ${o.title}`); o.e.title = w; } }
-    if (!chip.hidden) { chip.querySelector('svg').style.transform = `rotate(${turn(way.x, way.z, yaw)}rad)`; chip.querySelector('b').textContent = `${short(goal)} lift`; chip.querySelector('i').textContent = feet(way.far); }
+    if (!chip.hidden) { chip.querySelector('svg').style.transform = `rotate(${turn(way.x, way.z, yaw)}rad)`; chip.querySelector('b').textContent = liftName(goal); chip.querySelector('i').textContent = feet(way.far); }
     // markers stand over the lift bases; the one you are heading for shows even behind trees
     const used = []; for (const m of marks) m.d = Math.hypot(m.p.x - S.x, m.p.z - S.z);
     for (const m of [...marks].sort((a, b) => (b.l === goal) - (a.l === goal) || a.d - b.d)) { q.copy(m.p).project(cam); const w = innerWidth, h = innerHeight, x = (q.x + 1) / 2 * w, y = (1 - q.y) / 2 * h, main = m.l === goal; let ok = skiing && box.hidden && q.z < 1 && x > 0 && x < w && y > 0 && y < h && m.d > 12 && m.d < (main ? 1500 : 700) && !used.some(u => Math.abs(u[0] - x) < 190 && Math.abs(u[1] - y) < 34) && (main || visible(m.p));

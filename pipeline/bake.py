@@ -46,14 +46,15 @@ for x in E:
         o = dict(LX.get(t.get('name'), {}))
         if o.get('mid'): turn = lambda i: abs(math.remainder(math.atan2(P[i+1][1]-P[i][1], P[i+1][0]-P[i][0])-math.atan2(P[i][1]-P[i-1][1], P[i][0]-P[i-1][0]), math.tau)); o['mid'] = max(range(1, len(P)-1), key=turn)   # the mid station is where the line bends
         lifts.append(dict(name=t.get('name', ''), kind=t['aerialway'], seats=int(t.get('aerialway:occupancy', 2)), pts=r1(P)) | o)
-    elif (t.get('piste:type') == 'downhill' or t.get('piste:type') == 'skitour' and t.get('name') == 'Lower Return to Lifts') and inside(P):   # the back bowls' way home is mapped as a tour track
+    elif (t.get('piste:type') == 'downhill' or C.get('connections') and t.get('piste:type') == 'connection' and 'Hike' not in t.get('name', '') or t.get('piste:type') == 'skitour' and t.get('name') == 'Lower Return to Lifts') and inside(P):   # the back bowls' way home is mapped as a tour track
         nm, df = NM.get('runs', {}).get(str(x['id']), (t.get('name', ''), t.get('piste:difficulty', '')))
+        nm = NM.get('rename', {}).get(nm, nm)
         runs.append(dict(name=nm, diff=df, area=t.get('area') == 'yes' or x['id'] in NM.get('areas', []), back=t.get('piste:grooming') == 'backcountry', bumps=t.get('piste:grooming') == 'mogul', pts=r1(P)))
     elif 'building' in t and inside(P):
         A = abs(sum(P[i][0]*P[i-1][1]-P[i-1][0]*P[i][1] for i in range(len(P))))/2
         if A < 12: continue
         # small sheds sitting on a lift terminal: the game draws its own station there
-        ends = [p for w in E if w['type'] == 'way' and w['tags'].get('aerialway') == 'chair_lift' for p in (loc(w['geometry'][0]['lon'], w['geometry'][0]['lat']), loc(w['geometry'][-1]['lon'], w['geometry'][-1]['lat']))]
+        ends = [p for w in E if w['type'] == 'way' and (w['tags'].get('aerialway') == 'chair_lift' or LX.get(w['tags'].get('name'), {}).get('ride')) for p in (loc(w['geometry'][0]['lon'], w['geometry'][0]['lat']), loc(w['geometry'][-1]['lon'], w['geometry'][-1]['lat']))]
         if A < 420 and any(math.dist(q, p) < 16 for q in ends for p in P): continue
         blds.append(dict(name=t.get('name', ''), h=11 if A > 900 else 8 if A > 250 else 6 if A > 80 else 3.5, pts=r1(P[:-1])))
     elif t.get('amenity') == 'parking' and inside(P): lots.append(P)
@@ -62,7 +63,7 @@ peaks = [dict(name=x['tags']['name'], ele=x['tags'].get('ele'), p=r1([loc(x['lon
 peaks = list({p['name']: p for p in peaks}.values())
 # resort boundary: outer rings joined, with a little slack; runs that leave it are backcountry and dropped
 rings = [LineString([loc(p['lon'], p['lat']) for p in w['geometry']]) for x in json.load(open(f'{RAW}/area.json'))['elements'] for w in x['members'] if w['role'] == 'outer']
-area = unary_union([p.buffer(12) for p in polygonize(unary_union(rings))]).intersection(box(-H+60, -H+60, H-60, H-60)); a0 = area.area   # never past the detailed terrain
+RM = C.get('rope_margin', 60); area = unary_union([p.buffer(12) for p in polygonize(unary_union(rings))]).buffer(C.get('close_gaps', 0)).buffer(-C.get('close_gaps', 0)).intersection(box(-H+RM, -H+RM, H-RM, H-RM)); a0 = area.area   # never past the detailed terrain
 if area.geom_type != 'Polygon': area = max(area.geoms, key=lambda g: g.area)
 area = unary_union([area] + [LineString(r['pts']).buffer(22) for r in runs if r['name'] == 'Lower Return to Lifts'])   # the track home from the back bowls dips just outside the line
 area = Polygon(area.exterior).simplify(1.5); print(f'boundary grew {100 * (area.area / a0 - 1):.1f}% for the return track')
@@ -88,6 +89,7 @@ nir = tifffile.imread(f'{RAW}/naip_core.tif').astype('f4'); nir = nir if len(nir
 ndvi = (nir[..., 3]-nir[..., 0])/(nir[..., 3]+nir[..., 0]+1)
 dark = nd.gaussian_filter(((lum < 72) & (ndvi > .12)).astype('f4'), 5); have = nd.gaussian_filter((chm > 6).astype('f4'), 14)[::2, ::2]
 miss = (dark > .62) & (have < .12); my, mx = np.nonzero(miss)
+if not C.get('photo_trees', True): my = mx = my[:0]          # a dark photo makes shaded meadows look like forest
 if len(my):
     s = rng.random(len(my)) < 4/38; my, mx = my[s]*2+rng.integers(0, 2, s.sum()), mx[s]*2+rng.integers(0, 2, s.sum())
     ok = ~clear[my, mx]; my, mx = my[ok], mx[ok]; iy, ix, ht = np.r_[iy, my], np.r_[ix, mx], np.r_[ht, rng.uniform(9, 24, len(my))]
@@ -95,6 +97,8 @@ if len(my):
 near = nd.distance_transform_edt(~np.isin(np.arange(N*N), iy*N+ix).reshape(N, N)) if len(iy) else np.full((N, N), 99.)
 fy, fx = np.nonzero((chm > 7) & (near > 2.6)); s = rng.random(len(fy)) < 1/34; fy, fx = fy[s], fx[s]
 iy, ix, ht = np.r_[iy, fy], np.r_[ix, fx], np.r_[ht, chm[fy, fx]*rng.uniform(.55, .95, len(fy))]
+if 'thin_scenery' in C:                                  # fewer trees well outside the boundary, where nobody skis
+    ring = raster(lambda d, q: d.polygon(q(area.buffer(200).exterior.coords), 255)) > 0; s = ring[iy, ix] | (rng.random(len(ix)) < C['thin_scenery']); iy, ix, ht = iy[s], ix[s], ht[s]*np.where(ring[iy[s], ix[s]], 1, 1.12)
 tx = ix+rng.random(len(ix))-H; tz = iy+rng.random(len(iy))-H; ht = np.clip(ht, 3, 50)
 print('trees', len(tx), 'of which filled from photo', len(my), 'height pct', np.percentile(ht, [5, 50, 95]).round(1))
 
@@ -154,8 +158,12 @@ def ways_out():
         f = (slice(max(0, -a), n-max(0, a)), slice(max(0, -b), n-max(0, b))); t = (slice(max(0, a), n+min(0, a)), slice(max(0, b), n+min(0, b))); L = math.hypot(a, b)*s; drop = (z[f]-z[t])/L
         w = L*(1+4*wood[t]+np.where(drop < .02, 6+80*np.maximum(0, .02-drop), 0)+np.where(drop > .8, 12, 0)); m = ok[f] & ok[t]; R.append(ids[t][m]); C_.append(ids[f][m]); V.append(w[m])   # edges stored backwards, from the goal up
     cell = lambda x, y: min(n-1, max(0, int((y+H)//s)))*n+min(n-1, max(0, int((x+H)//s)))
-    good = [r for r in runs if r['diff'] in ('easy', 'novice', 'intermediate')]; goal = {cell(*p) for r in good for p in LineString(r['pts']).segmentize(8).coords} | {cell(*l['pts'][0]) for l in lifts if l['kind'] == 'chair_lift'}
-    cost, prev, _ = dijkstra(coo_matrix((np.concatenate(V), (np.concatenate(R), np.concatenate(C_))), shape=(n*n, n*n)).tocsr(), indices=sorted(goal), return_predecessors=True, min_only=True); out = []
+    good = [r for r in runs if r['diff'] in ('easy', 'novice', 'intermediate')]; goal = {cell(*p) for r in good for p in LineString(r['pts']).segmentize(8).coords} | {cell(*l['pts'][0]) for l in lifts if l['kind'] == 'chair_lift' or l.get('ride')}
+    G = coo_matrix((np.concatenate(V), (np.concatenate(R), np.concatenate(C_))), shape=(n*n, n*n)).tocsr(); cost, prev, _ = dijkstra(G, indices=sorted(goal), return_predecessors=True, min_only=True); out = []
+    for a, b in C.get('joins', []):                      # a stretch the map is missing between two known points, found on the terrain
+        i, e = cell(*a), cell(*b); pv = dijkstra(G, indices=e, return_predecessors=True)[1]; P = [tuple(a)]
+        while i != e: i = int(pv[i]); P.append((float(g[i % n]), float(g[i//n])))
+        out.append(dict(diff='intermediate', oneway=True, pts=r1(LineString(P[:-1] + [tuple(b)]).simplify(4).coords))); print('joined', a, b, round(LineString(P).length), 'm')
     ends = [(r['pts'][-1], r['diff']) for r in runs if not r['area'] and r['diff'] not in ('easy', 'novice', 'intermediate')] + [((x, y), d) for _, d, x, y in NM.get('spots', [])]
     for e, df in ends:
         i = cell(*e)
