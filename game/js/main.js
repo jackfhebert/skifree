@@ -107,9 +107,9 @@ async function start() {
   const again = () => { ski.leaveLift(); S.home ? ski.startAt(S.home) : ski.startBase(); atTop(); rider.clearTracks(); snap = true; };
   const SHAPE = { novice: 'green', easy: 'green', intermediate: 'blue', advanced: 'black', expert: 'black two', extreme: 'black two' };
   const signs = makeSigns({ guide: makeGuide({ map, terrain, chairs: ski.chairs, inside: ski.inside }), ski, terrain, cam, shape: SHAPE, visible });
-  const atTop = () => S.home ? signs.arrive(S.home) : signs.clear(); let rode = false;
+  const atTop = () => S.home ? signs.arrive(S.home) : signs.clear(); let arrivals = 0;
   function skiCamera(dt) {
-    if (rode && S.mode !== 'lift') { snap = true; atTop(); } rode = S.mode === 'lift';
+    if (S.arrivals !== arrivals) { arrivals = S.arrivals; snap = true; atTop(); }
     const onLift = S.mode === 'lift', v = Math.hypot(S.vx, S.vz);
     if (onLift) { S.ride.l.seat(S.ride.s, q); S.x = q.x; S.y = q.y - .45; S.z = q.z; S.vx = S.vz = 0; }
     rider.update(S, dt); U.focus.value.set(S.x, S.y + 1, S.z, 1);

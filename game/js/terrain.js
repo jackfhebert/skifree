@@ -151,9 +151,19 @@ function grid({ h, n, size, chunk, strides, dists, skirt, hole, material }) {
       t.m.geometry = t.geos[l]; } } };
 }
 
+// Unloading ramps: a short groomed ramp off the far side of each chairlift, cut into the hill where it keeps rising.
+function buildRamps(map, h, at, bump) {
+  const n = map.core.n, st = map.coreSize / (n - 1), half = map.coreSize / 2, sm = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); }, bs = map.coreSize / bump.width;
+  for (const l of map.lifts) { if (l.kind !== 'chair_lift') continue; let [a, b] = [l.pts[0], l.pts.at(-1)]; const len = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / len, dz = (b[1] - a[1]) / len, y0 = at(b[0], b[1]), end = /Express/.test(l.name) ? 17 : 13;
+    const each = (s, off, r, f) => { const c = v => Math.round((v + half) / s - off); for (let j = c(b[1] - r); j <= c(b[1] + r); j++) for (let i = c(b[0] - r); i <= c(b[0] + r); i++) { const x = (i + off) * s - half - b[0], z = (j + off) * s - half - b[1]; f(i, j, x * dx + z * dz, -x * dz + z * dx); } };
+    each(st, 0, 44, (i, j, u, v) => { const k = j * n + i, off = Math.hypot(Math.max(0, u - end, -2 - u), Math.max(0, Math.abs(v) - 6)), w = 1 - sm(off / 18), y = y0 - .07 * Math.min(end, Math.max(0, u)); if (w > 0 && h[k] > y) h[k] += (y - h[k]) * w; });
+    each(bs, .5, 34, (i, j, u, v) => { const k = (j * bump.width + i) * 4; bump.data[k] *= sm((Math.hypot(u - 6, v) - 16) / 14); }); }
+}
+
 export function buildTerrain(map, img, treeEdge) {
   const H = {}, at = {}, group = new THREE.Group(), grids = [];
   for (const k of ['core', 'mid', 'far']) { H[k] = decodeHeights(img[k], map[k]); at[k] = sampler(H[k], map[k].n, map[k + 'Size']); }
+  buildRamps(map, H.core, at.core, img.bump);
   const make = (k, def, extra) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { [def]: 1 }, vertexShader: VERT, fragmentShader: FRAG,
     uniforms: { ...U, size: { value: map[k + 'Size'] }, texN: { value: map[k].n }, slopeTex: { value: normalTexture(H[k], map[k].n, map[k + 'Size'] / (map[k].n - 1)) }, ...extra } });
   const hole = (inner, outer) => { const c = map[outer].n - 1, s = map[outer + 'Size'] / c, a = (map[outer + 'Size'] - map[inner + 'Size']) / 2 / s; return [Math.round(a), Math.round(c - a)]; };
