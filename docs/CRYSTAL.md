@@ -1,0 +1,27 @@
+# Crystal Mountain: data gathered
+
+Gathered December 2026 with `pipeline/crystal.json`. Not built into the game yet.
+
+- **Size:** the resort boundary is 3.2 by 5.3 km, about 9 km². The detailed
+  square is 5.4 km, the biggest so far (Alpine Meadows is 4.2 km).
+- **Terrain:** USGS 3DEP at 2 m, no gaps, 981 to 2,135 m in the detailed square.
+- **Photos and trees:** NAIP at 2 m and the Meta/WRI canopy height map.
+- **Lifts (OpenStreetMap):** Mt. Rainier Gondola, Chinook Express, Rainier
+  Express, Forest Queen Express, Green Valley, Northway, Chair 6, Quicksilver,
+  Discovery and Gold Hills, plus the Magic Carpet.
+- **Runs (OpenStreetMap):** 132 different names inside the boundary and only
+  6 unnamed pieces, so there is no big name-matching job as at Alpine Meadows.
+  [`crystal-map.png`](crystal-map.png) shows them (green easy, blue
+  intermediate, black advanced, purple expert, red lifts, orange boundary).
+
+## To settle before or during the build
+
+- The names and colours come from OpenStreetMap volunteers. They have not been
+  compared with the resort's own trail map: its website refuses automated visits.
+- The gondola is a main way up here and has to be rideable, unlike the one at
+  Alpine Meadows.
+- Many expert runs are short lines that stop partway down a bowl, and Silver
+  Basin, The Throne and Silver King are reached by hiking or traversing. The
+  guide needs ways in and out of them.
+- The larger map must be checked for speed on a phone.
+- Mount Rainier is the signature view; the far terrain includes it.

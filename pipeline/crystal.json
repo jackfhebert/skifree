@@ -1,0 +1,15 @@
+{
+ "name": "Crystal Mountain",
+ "epsg": 26910,
+ "center_utm": [615104, 5198801],
+ "core_size": 5400,
+ "mid_size": 14400,
+ "far_size": 160000,
+ "sun": {"azimuth": 115, "altitude": 32},
+ "places": {
+  "lot": [46.9372, -121.47384],
+  "lodge": [46.93542, -121.47456],
+  "rainier": [46.8523, -121.7603]
+ },
+ "boundary_relations": [11518092]
+}

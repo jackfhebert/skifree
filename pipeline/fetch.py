@@ -58,7 +58,7 @@ def area():
 
 if os.path.exists(f"{RAW}/area.json"): area = lambda: "boundary (kept)"
 jobs = [lambda: dem('core', C['core_size'], 2), lambda: dem('mid', C['mid_size'], 12), lambda: dem('far', C['far_size'], 160),
-        lambda: naip('core', C['core_size'], 1800), lambda: naip('mid', C['mid_size'], 1200), osm, area]
+        lambda: naip('core', C['core_size'], C['core_size'] // 2), lambda: naip('mid', C['mid_size'], 1200), osm, area]
 bad = 0
 with cf.ThreadPoolExecutor(7) as ex:
     for f in cf.as_completed([ex.submit(j) for j in jobs]):
