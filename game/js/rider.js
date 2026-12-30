@@ -43,7 +43,7 @@ export function makeRider(terrain) {
   function sprinkle(s, k) { for (let j = 0; j < 3 + k * 1.3; j++) { const c = cs[ci++ % M], a = Math.random() * 6.28, f = 1 + Math.random() * 2; c.t = 1.5; c.p.set(s.x, s.y + 1.1, s.z); c.v.set(s.vx * .85 + Math.cos(a) * f, 3 + Math.random() * 3.2, s.vz * .85 + Math.sin(a) * f); c.r.set(a, a * 3, a * 7); } }
   function moveCandy(dt) { cs.forEach((c, i) => { if (c.t <= 0) return; c.t -= dt; c.v.y -= 8 * dt; c.p.addScaledVector(c.v, dt); c.r.x += dt * 7; c.r.z += dt * 5; c.p.y = Math.max(c.p.y, terrain.height(c.p.x, c.p.z) + .05); candy.setMatrixAt(i, cm.compose(c.p, cq.setFromEuler(c.r), c1.setScalar(c.t > 0 ? Math.min(1, c.t * 3) : 0))); }); candy.instanceMatrix.needsUpdate = true; }
 
-  const up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3(0, 1, 0), nq = new THREE.Quaternion(), yq = new THREE.Quaternion(), e = new THREE.Euler(); let crouch = 0, last = 'ski', wob = 0;
+  const up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3(0, 1, 0), nq = new THREE.Quaternion(), yq = new THREE.Quaternion(), e = new THREE.Euler(); let squash = 0, crouch = 0, last = 'ski', wob = 0;
   function update(s, dt) {
     moveCandy(dt); wob += dt; const v = Math.hypot(s.vx, s.vz), gnd = terrain.height(s.x, s.z);
     n.lerp(e.isEuler && s.grounded && s.mode !== 'lift' ? new THREE.Vector3(-s.g[0], 1, -s.g[1]).normalize() : up, Math.min(1, dt * (s.grounded ? 14 : 2.5))).normalize(); nq.setFromUnitVectors(up, n); yq.setFromAxisAngle(up, s.h); group.quaternion.copy(nq).multiply(yq); group.position.set(s.x, s.y + .03, s.z);
@@ -52,7 +52,7 @@ export function makeRider(terrain) {
     else if (s.mode === 'crash') { body.position.y = .45; body.rotation.set(-s.spin * .9, s.spin * .35, s.spin * .5); arms.forEach((a, i) => a.rotation.set(-1.4, 0, (i ? 1 : -1) * (1.5 + Math.sin(s.spin * 2)))); legs.forEach((l, i) => l.rotation.set(Math.sin(s.spin + i * 2) * .7, 0, (i ? 1 : -1) * .55)); }
     else {
       const air = s.air > .15; crouch += ((air ? .5 : s.tuck * .85 + Math.min(.3, v * .012)) - crouch) * Math.min(1, dt * 8); const roll = s.turn * Math.min(.62, v * .042);
-      body.rotation.z = roll; upper.rotation.set(-.12 - crouch * .85, -s.turn * .12, -roll * .45); upper.position.y = .88 - crouch * .14;
+      body.rotation.z = roll; upper.rotation.set(-.12 - crouch * .85, -s.turn * .12, -roll * .45); const lump = terrain.height(s.x, s.z) - terrain.base(s.x, s.z); squash += (lump * s.bumps - squash) * Math.min(1, dt * 18); upper.position.y = .88 - crouch * .14 - Math.max(-.12, squash * .5); upper.rotation.x -= Math.max(0, squash) * .5;
       legs.forEach((l, i) => { const k = i ? 1 : -1; l.rotation.y = k * s.brake * .42; l.position.x = k * (.15 + s.brake * .2); l.rotation.x = air ? .22 : 0; });
       const skate = v < 5 && s.pushing ? Math.sin(wob * 6) : 0; arms.forEach((a, i) => { a.rotation.x = -crouch * .7 + skate * .5; a.rotation.z = (i ? 1 : -1) * (air ? 1.1 : .12); }); if (skate) legs.forEach((l, i) => l.rotation.y = (i ? -1 : 1) * .25);
       if (s.safe > 0 && last === 'crash') upper.rotation.y = Math.sin(wob * 14) * .3;   // shake the snow off

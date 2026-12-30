@@ -1,6 +1,7 @@
 // Three nested height grids: the ski area (2 m), the valley (12 m) and the horizon out to Mt. Rainier (160 m).
 import * as THREE from 'three';
 import { U, GLSL, dataTexture } from './common.js';
+import { MOGUL, WIND, makeMoguls, makeWind, makeTracks, makePasses } from './snow.js';
 
 export function decodeHeights(img, { lo, scale, n }) {
   const h = new Float32Array(n * n), d = img.data;
@@ -29,20 +30,33 @@ function normalTexture(h, n, step) {
 const FRAG = GLSL + /* glsl */`
 varying vec3 vW; uniform sampler2D slopeTex; uniform float size, texN;
 #ifdef CORE
-uniform sampler2D shadeTex, maskTex, bumpTex;
+uniform sampler2D shadeTex, maskTex, bumpTex, mogulTex, windTex, trackTex, passTex;
 #endif
 #ifdef MID
 uniform sampler2D midTex; uniform float treeEdge;
 #endif
 void main(){
+#ifdef CORE
+  float pd=distance(vW.xz,fineArea.xy);
+#ifdef PATCH
+  if(pd>fineArea.z) discard;
+#else
+  if(fineArea.w>.5&&pd<=fineArea.z) discard;
+#endif
+#endif
   vec2 uv=(vW.xz/size+.5), tuv=(uv*(texN-1.)+.5)/texN;
   vec2 g=texture2D(slopeTex,tuv).xy; float dist=distance(vW,cameraPosition);
   float big=fbm(vW.xz*.035), n1=noise(vW.xz*.45);
   float steep=1./sqrt(1.+dot(g,g)), sun=1., floorDark=0., wood=0.; vec3 snow=vec3(.90,.925,.96);
-  float near=1.-smoothstep(60.,420.,dist), groom=0., bumps=0., plow=0.;
+  float near=1.-smoothstep(60.,420.,dist), groom=0., bumps=0., plow=0., ao=1.;
 #ifdef CORE
-  vec3 m=texture2D(maskTex,uv).rgb; sun=texture2D(shadeTex,uv).r; bumps=texture2D(bumpTex,uv).r; groom=m.r; plow=smoothstep(.3,.6,m.g); floorDark=m.b;
-  g+=bumps*near*1.1*(vec2(noise(vW.xz*.28+3.),noise(vW.xz*.28+31.))-.5);
+  vec3 m=texture2D(maskTex,uv).rgb; sun=texture2D(shadeTex,uv).r; vec2 bs=texture2D(bumpTex,uv).rg; bumps=bs.r; groom=m.r; plow=smoothstep(.3,.6,m.g); floorDark=m.b;
+  vec3 mg=texture2D(mogulTex,vW.xz/MSIZE).xyz, wd=texture2D(windTex,vW.xz/WSIZE).xyz; float loose=(1.-groom)*(1.-plow);
+  float far1=1.-smoothstep(120.,700.,dist), far2=1.-smoothstep(4.,28.,dist);
+  g+=mg.yz*bumps*MHEIGHT*1.25+wd.yz*WHEIGHT*1.5*loose*(1.-bumps*.6)*far1*(.5+big);
+  ao=mix(1.,.62+.52*mg.x,bumps*(1.-.5*smoothstep(150.,900.,dist)))*(1.-loose*far1*.10*(1.-wd.x));
+  float tr=texture2D(trackTex,vW.xz/48.).r*bs.g*loose*(1.-smoothstep(60.,350.,dist)); ao*=1.-tr*.20;
+  g+=loose*far2*.22*(vec2(noise(vW.xz*17.),noise(vW.xz*17.+9.))-.5);   // grain
 #endif
 #ifdef MID
   vec3 m=texture2D(midTex,uv).rgb; sun=m.r; 
@@ -53,12 +67,12 @@ void main(){
   float el=vW.y; wood=smoothstep(1720.,1450.,el+big*350.+(noise(vW.xz*.002)-.5)*300.)*smoothstep(.25,.6,noise(vW.xz*.0012)*.7+noise(vW.xz*.004)*.5);
 #endif
   // wind texture in the snow, only visible up close
-  g+=(1.-groom)*(near*.20*(vec2(noise(vW.xz*vec2(.9,.4)),noise(vW.xz*vec2(.4,.9)+17.))-.5)+.16*(vec2(noise(vW.xz*vec2(.09,.05)),noise(vW.xz*vec2(.05,.09)+9.))-.5)*(1.-smoothstep(400.,1500.,dist)));
+  g+=(1.-groom)*.16*(vec2(noise(vW.xz*vec2(.09,.05)),noise(vW.xz*vec2(.05,.09)+9.))-.5)*(1.-smoothstep(400.,1500.,dist));
   vec3 n=normalize(vec3(-g.x,1.,-g.y));
   vec3 a=snow*(.95+.05*n1); a=mix(a,vec3(.95,.965,.985),groom);
 #ifdef CORE
   // corduroy: ridges that fade before they shimmer
-  a*=1.-groom*.10*(1.-smoothstep(12.,45.,dist))*(.5+.5*sin((vW.x*.8+vW.z*.6)*22.));
+  float cp=texture2D(passTex,uv).r; a*=1.-groom*(1.-plow)*.17*(1.-smoothstep(14.,60.,dist))*(.5+.5*sin(cp*20.)); a*=1.-groom*(1.-plow)*.05*smoothstep(.93,1.,sin(cp*1.05))*(1.-smoothstep(150.,600.,dist));
 #endif
   float rk=smoothstep(.70,.54,steep+(big-.47)*.34+(n1-.5)*.08);
   // rock: broad colour, then cracks and ledges that only appear as you get close
@@ -70,7 +84,7 @@ void main(){
   n=normalize(n+rk*c1*.9*vec3(crack-.45,(grit-.45)*.6*c2,noise(vec2(vW.y*.5,along*.4))-.5));
   a=mix(a,rock,rk*.93);
   a=mix(a,vec3(.36,.37,.39)+.22*n1,plow);
-  a*=1.-floorDark*.30;
+  a*=ao; a*=1.-floorDark*.30;
   a=mix(a,mix(vec3(.055,.085,.075),vec3(.42,.48,.52),.22+.25*noise(vW.xz*.09)*big),wood*.9);
 #ifdef FAR
   a=mix(a,vec3(.16,.19,.15),smoothstep(700.,250.,el)*.75); if(el<3.) a=vec3(.07,.13,.20);
@@ -83,6 +97,17 @@ void main(){
   #include <colorspace_fragment>
 }`;
 const VERT = `varying vec3 vW; void main(){ vW=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`;
+
+// Fine mesh that follows the skier. Heights match terrain.height(), so skis touch what you see.
+const PVERT = GLSL + `varying vec3 vW; uniform highp sampler2D hTex; uniform sampler2D maskTex, bumpTex, mogulTex, windTex; uniform float size;
+float hAt(ivec2 p){ return texelFetch(hTex,clamp(p,ivec2(0),ivec2(int(size)/2)),0).r; }
+void main(){ vec2 p=position.xz+floor(fineArea.xy/2.+.5)*2.; vec2 q=(p+size*.5)/2.; ivec2 i=ivec2(floor(q)); vec2 f=q-vec2(i);
+  float h=hAt(i), r=hAt(i+ivec2(1,0)), d=hAt(i+ivec2(0,1)), e=hAt(i+ivec2(1,1)); float y=f.x+f.y<1.?h+f.x*(r-h)+f.y*(d-h):e+(1.-f.x)*(d-e)+(1.-f.y)*(r-e);
+  vec2 uv=p/size+.5; vec3 m=textureLod(maskTex,uv,0.).rgb; float b=textureLod(bumpTex,uv,0.).r;
+  float k=b*MHEIGHT*(textureLod(mogulTex,p/MSIZE,0.).x-MMID)+(1.-b)*(1.-m.r)*(1.-m.g)*WHEIGHT*(textureLod(windTex,p/WSIZE,0.).x-WMID);
+  y+=k*(1.-smoothstep(fineArea.z*.72,fineArea.z*.95,distance(p,fineArea.xy)));
+  vW=vec3(p.x,y,p.y); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
+function patchGeometry(r, s) { const n = Math.ceil((r + 2) * 2 / s / 2) * 2, w = n + 1, p = new Float32Array(w * w * 3), ix = []; for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { p[(j * w + i) * 3] = (i - n / 2) * s; p[(j * w + i) * 3 + 2] = (j - n / 2) * s; } for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { if (Math.hypot(i - n / 2, j - n / 2) * s > r + 3) continue; const a = j * w + i; ix.push(a, a + w, a + 1, a + 1, a + w, a + w + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(ix); return g; }
 
 // Each tile keeps one vertex buffer; detail levels are index lists shared by all tiles.
 function indexFor(c, stride) {
@@ -114,7 +139,7 @@ function grid({ h, n, size, chunk, strides, dists, skirt, hole, material }) {
     const geos = ids.map(ix => { const g = new THREE.BufferGeometry(); g.setAttribute('position', pos); g.setIndex(ix); g.boundingSphere = sph; return g; });
     const m = new THREE.Mesh(geos[0], material); m.matrixAutoUpdate = false; group.add(m); tiles.push({ m, geos, c, r: chunk * step * .7 });
   }
-  return { group, update(cam) { for (const t of tiles) { const d = t.c.distanceTo(cam) - t.r; let l = 0; while (l < dists.length && d > dists[l]) l++; t.m.geometry = t.geos[l]; } } };
+  return { group, material, update(cam) { for (const t of tiles) { const d = t.c.distanceTo(cam) - t.r; let l = 0; while (l < dists.length && d > dists[l]) l++; t.m.geometry = t.geos[l]; } } };
 }
 
 export function buildTerrain(map, img, treeEdge) {
@@ -123,11 +148,20 @@ export function buildTerrain(map, img, treeEdge) {
   const make = (k, def, extra) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { [def]: 1 }, vertexShader: VERT, fragmentShader: FRAG,
     uniforms: { ...U, size: { value: map[k + 'Size'] }, texN: { value: map[k].n }, slopeTex: { value: normalTexture(H[k], map[k].n, map[k + 'Size'] / (map[k].n - 1)) }, ...extra } });
   const hole = (inner, outer) => { const c = map[outer].n - 1, s = map[outer + 'Size'] / c, a = (map[outer + 'Size'] - map[inner + 'Size']) / 2 / s; return [Math.round(a), Math.round(c - a)]; };
-  const tex = o => ({ value: dataTexture(o) });
-  grids.push(grid({ h: H.core, n: map.core.n, size: map.coreSize, chunk: 60, strides: [1, 2, 4, 12], dists: [500, 1500, 5000], skirt: 14, material: make('core', 'CORE', { shadeTex: tex(img.shade), maskTex: tex(img.mask), bumpTex: tex(img.bump) }) }));
+  const tex = o => ({ value: dataTexture(o) }), moguls = makeMoguls(), wind = makeWind(), glf = v => v.toFixed(4);
+  const fine = { mogulTex: { value: moguls.tex }, windTex: { value: wind.tex }, trackTex: { value: makeTracks() }, passTex: { value: makePasses(map) } };
+  grids.push(grid({ h: H.core, n: map.core.n, size: map.coreSize, chunk: 60, strides: [1, 2, 4, 12], dists: [500, 1500, 5000], skirt: 14, material: make('core', 'CORE', { shadeTex: tex(img.shade), maskTex: tex(img.mask), bumpTex: tex(img.bump), ...fine }) }));
+  const coreMat = grids[0].material; Object.assign(coreMat.defines, { MSIZE: glf(MOGUL.size), MHEIGHT: glf(MOGUL.height), MMID: glf(MOGUL.mid), WSIZE: glf(WIND.size), WHEIGHT: glf(WIND.height), WMID: glf(WIND.mid) });
+  const hTex = new THREE.DataTexture(H.core, map.core.n, map.core.n, THREE.RedFormat, THREE.FloatType); hTex.needsUpdate = true;
+  const patch = new THREE.Mesh(patchGeometry(60, .4), new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { ...coreMat.defines, PATCH: 1 }, vertexShader: PVERT, fragmentShader: FRAG, uniforms: { ...coreMat.uniforms, hTex: { value: hTex } } })); patch.frustumCulled = false; patch.visible = false; group.add(patch);
   grids.push(grid({ h: H.mid, n: map.mid.n, size: map.midSize, chunk: 50, strides: [1, 2, 5], dists: [2500, 7000], skirt: 60, hole: hole('core', 'mid'), material: make('mid', 'MID', { midTex: tex(img.midTex), treeEdge: { value: treeEdge } }) }));
   grids.push(grid({ h: H.far, n: map.far.n, size: map.farSize, chunk: 50, strides: [1], dists: [], skirt: 300, hole: hole('mid', 'far'), material: make('far', 'FAR', {}) }));
   grids.forEach(g => group.add(g.group));
   const inn = (x, z, k) => Math.abs(x) <= map[k + 'Size'] / 2 && Math.abs(z) <= map[k + 'Size'] / 2;
-  return { group, update: c => grids.forEach(g => g.update(c)), height: (x, z) => inn(x, z, 'core') ? at.core(x, z) : inn(x, z, 'mid') ? at.mid(x, z) : at.far(x, z) };
+  const px = (im, c) => (x, z) => { const n = im.width, u = Math.min(Math.max((x / map.coreSize + .5) * n - .5, 0), n - 1.001), v = Math.min(Math.max((z / map.coreSize + .5) * n - .5, 0), n - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, k = (j * n + i) * 4 + c, d = im.data; return ((d[k] * (1 - a) + d[k + 4] * a) * (1 - b) + (d[k + n * 4] * (1 - a) + d[k + n * 4 + 4] * a) * b) / 255; };
+  const bumpAt = px(img.bump, 0), groomAt = px(img.mask, 0), plowAt = px(img.mask, 1);
+  const base = (x, z) => inn(x, z, 'core') ? at.core(x, z) : inn(x, z, 'mid') ? at.mid(x, z) : at.far(x, z);
+  const detail = (x, z) => { if (!inn(x, z, 'core')) return 0; const b = bumpAt(x, z); return (b ? b * MOGUL.height * (moguls.at(x, z) - MOGUL.mid) : 0) + (1 - b) * (1 - groomAt(x, z)) * (1 - plowAt(x, z)) * WIND.height * (wind.at(x, z) - WIND.mid); };
+  // base: the mountain. height: the mountain plus moguls and drifts. bumps: 0 to 1, how moguled it is here
+  return { group, base, bumps: (x, z) => inn(x, z, 'core') ? bumpAt(x, z) : 0, height: (x, z) => base(x, z) + detail(x, z), update: c => grids.forEach(g => g.update(c)), focus(x, z, on) { U.fineArea.value.set(x, z, 60, on ? 1 : 0); patch.visible = on; } };
 }

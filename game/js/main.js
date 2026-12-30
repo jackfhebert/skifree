@@ -86,7 +86,7 @@ async function start() {
   const camp = V(0, 0, 0), look = V(0, 0, 0), aimAt = V(0, 0, 0); let camH = 0, snap = true, orbit = 0, orbitP = 0, color = 0, run = null, runT = 0, hop = false, msgId = 0, msgT = 0;
   function begin(i) { setMode('ski'); ski.leaveLift(); STARTS[i][1](); rider.clearTracks(); snap = true; mark($('starts').children[i]); cv.focus(); }
   STARTS.forEach(([n], i) => { const b = document.createElement('button'), k = document.createElement('kbd'); k.textContent = i + 1; b.append(k, n); b.onclick = () => begin(i); $('starts').append(b); });
-  function setMode(m) { if (m === mode) return; mode = m; tween = ride = null; vel.set(0, 0, 0); keys.clear(); if (m === 'ski') snap = true; else { U.focus.value.w = 0; ski.leaveLift(); yaw.p = Math.max(-.6, cam.rotation.x); yaw.y = cam.rotation.y; } mark(); document.body.dataset.mode = m; rider.objects.forEach(o => o.visible = m === 'ski'); $('mode').lastChild.textContent = m === 'ski' ? 'Fly around' : 'Back to skiing'; }
+  function setMode(m) { if (m === mode) return; mode = m; tween = ride = null; vel.set(0, 0, 0); keys.clear(); if (m === 'ski') snap = true; else { U.focus.value.w = 0; terrain.focus(0, 0, false); ski.leaveLift(); yaw.p = Math.max(-.6, cam.rotation.x); yaw.y = cam.rotation.y; } mark(); document.body.dataset.mode = m; rider.objects.forEach(o => o.visible = m === 'ski'); $('mode').lastChild.textContent = m === 'ski' ? 'Fly around' : 'Back to skiing'; }
   // each jacket color keeps its own jar of sprinkles, so two skiers can share a computer
   let jars = {}, shown = 0, awardId = 0, counted = 0; try { jars = JSON.parse(localStorage.sprinkles || '{}') || {}; } catch {}
   const jar = () => +jars[JACKETS[color]] || 0, showJar = () => { $('jar').textContent = jar().toLocaleString('en-US'); $('hud').style.setProperty('--jacket', JACKETS[color]); };
@@ -108,15 +108,17 @@ async function start() {
     rider.update(S, dt); U.focus.value.set(S.x, S.y + 1, S.z, 1);
     // follow where you are going, not every twitch of the skis
     let want = S.h; if (!onLift && v > 3) { let d = Math.atan2(-S.vx, -S.vz) - S.h; d = Math.atan2(Math.sin(d), Math.cos(d)); want = S.h + (Math.abs(d) < 1.6 ? d * .5 : 0); }
-    if (snap) camH = want; let d = want - camH; d = Math.atan2(Math.sin(d), Math.cos(d)); camH += d * Math.min(1, dt * (S.mode === 'crash' ? .6 : 3.2));
+    if (snap || onLift) camH = want; let d = want - camH; d = Math.atan2(Math.sin(d), Math.cos(d)); camH += d * Math.min(1, dt * (S.mode === 'crash' ? .6 : 3.2));
     if (!drag) { orbit *= Math.exp(-dt * 1.4); orbitP *= Math.exp(-dt * 1.4); }
     const a = camH + orbit, back = onLift ? 6.5 : 6.2 + v * .11, high = (onLift ? 1.6 : 2.7 + v * .035) + orbitP * 7;
-    aimAt.set(S.x + Math.sin(a) * back, S.y + high, S.z + Math.cos(a) * back); const floor = terrain.height(aimAt.x, aimAt.z) + 1.3; aimAt.y = Math.max(aimAt.y, floor);
+    aimAt.set(S.x + Math.sin(a) * back, S.y + high - (S.mode === 'ski' ? terrain.height(S.x, S.z) - terrain.base(S.x, S.z) : 0) * .8, S.z + Math.cos(a) * back); const floor = terrain.height(aimAt.x, aimAt.z) + 1.3; aimAt.y = Math.max(aimAt.y, floor);
     if (snap) camp.copy(aimAt); else { const k = 1 - Math.exp(-dt * 9); camp.x += (aimAt.x - camp.x) * k; camp.z += (aimAt.z - camp.z) * k; camp.y += (aimAt.y - camp.y) * (1 - Math.exp(-dt * 7)); }
+    // on a lift: ride outside the chair and below the tower arms, locked to the cable so it never drifts into them
+    if (onLift) { const sx = -S.ride.l.dir.z, sz = S.ride.l.dir.x, w = 2.25 * Math.cos(orbit); camp.set(aimAt.x + sx * w, Math.min(aimAt.y, S.y + .35), aimAt.z + sz * w); }
     camp.y = Math.max(camp.y, terrain.height(camp.x, camp.z) + .9);
     const ahead = 5 + v * .3, gy = terrain.height(S.x - Math.sin(a) * ahead, S.z - Math.cos(a) * ahead); aimAt.set(S.x - Math.sin(a) * ahead, onLift ? S.y + .6 : Math.max(S.y - ahead * .75, Math.min(S.y + 2, gy + 1)), S.z - Math.cos(a) * ahead);
-    if (snap) look.copy(aimAt); else look.lerp(aimAt, 1 - Math.exp(-dt * 8)); snap = false;
-    cam.position.copy(camp); cam.lookAt(look); const fov = 60 + Math.min(14, Math.max(0, v - 8) * .8); if (Math.abs(fov - cam.fov) > .05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix(); }
+    if (snap || onLift) look.copy(aimAt); else look.lerp(aimAt, 1 - Math.exp(-dt * 8)); snap = false;
+    cam.position.copy(camp); cam.lookAt(look); const fl = Math.hypot(look.x - camp.x, look.z - camp.z) || 1; terrain.focus(camp.x + (look.x - camp.x) / fl * 45, camp.z + (look.z - camp.z) / fl * 45, true); const fov = 60 + Math.min(14, Math.max(0, v - 8) * .8); if (Math.abs(fov - cam.fov) > .05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix(); }
   }
   function hud(dt) {
     $('speed').textContent = Math.round(S.speed * 2.23694); $('drop').textContent = Math.round(S.drop * 3.28084).toLocaleString('en-US'); $('best').textContent = Math.round(S.top * 2.23694); $('crashes').textContent = S.crashes; $('crashword').textContent = S.crashes === 1 ? 'crash' : 'crashes';
@@ -176,6 +178,6 @@ async function start() {
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame); say('Ready', 1); $('loading').classList.add('done'); setHide(false);
-  window.lookTest = { ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
+  window.lookTest = { skiCamera, ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
 }
 start().catch(e => { console.error(e); $('status').textContent = 'The mountain could not load: ' + e.message; });

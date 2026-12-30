@@ -10,18 +10,18 @@ export const CRASH_LINES = {
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export function makeSkier({ map, terrain, trees, lifts }) {
-  const H = terrain.height, B = map.boundary, chairs = lifts.filter(l => l.seat), towers = chairs.flatMap(l => l.clearances);
+  const H = terrain.height, M = terrain.base, B = map.boundary, chairs = lifts.filter(l => l.seat), towers = chairs.flatMap(l => l.clearances);
   const inside = (x, z, P = B) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
   const edgePoint = (x, z, B = map.boundary) => { let best = [1e9]; for (let i = 0, j = B.length - 1; i < B.length; j = i++) { const [ax, az] = B[j], dx = B[i][0] - ax, dz = B[i][1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz); if (d < best[0]) best = [d, px, pz, dx, dz]; } return best; };
   const walls = map.buildings.map(b => { const xs = b.pts.map(p => p[0]), zs = b.pts.map(p => p[1]); return { p: b.pts, a: Math.min(...xs) - .6, b: Math.max(...xs) + .6, c: Math.min(...zs) - .6, d: Math.max(...zs) + .6 }; });
-  const slope = (x, z, r = 2.2) => [(H(x + r, z) - H(x - r, z)) / (2 * r), (H(x, z + r) - H(x, z - r)) / (2 * r)];
+  const slope = (x, z, r = 2.2) => [(M(x + r, z) - M(x - r, z)) / (2 * r), (M(x, z + r) - M(x, z - r)) / (2 * r)];
   const steep = (x, z) => Math.hypot(...slope(x, z, 3));
 
   const s = { mode: 'ski', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, h: 0, turn: 0, brake: 0, tuck: 0, air: 0, slip: 0, crashT: 0, spin: 0, safe: 0, ride: null, msg: null, speed: 0, drop: 0, top: 0, crashes: 0, home: null, g: [0, 0], sprinkles: 0, bestTurn: 0, award: null };
-  const turns = makeTurns(s, slope, (x, z) => trees.hit(x, z, 3.5));
+  const turns = makeTurns(s, slope, (x, z) => trees.hit(x, z, 3.5), terrain.bumps);
   const say = (text, kind = 'note') => s.msg = { text, kind, id: (s.msg?.id || 0) + 1 };
 
-  function place(x, z, h, v = 0) { turns.reset(); Object.assign(s, { mode: 'ski', x, z, y: H(x, z), h, vx: -Math.sin(h) * v, vz: -Math.cos(h) * v, vy: 0, turn: 0, air: 0, slip: 0, crashT: 0, spin: 0, safe: 1.5, ride: null, grounded: true }); s.g = slope(x, z); }
+  function place(x, z, h, v = 0) { turns.reset(); Object.assign(s, { mode: 'ski', x, z, y: H(x, z), h, vx: -Math.sin(h) * v, vz: -Math.cos(h) * v, vy: 0, turn: 0, air: 0, slip: 0, crashT: 0, spin: 0, safe: 1.5, ride: null, grounded: true, bumps: 0 }); s.g = slope(x, z); }
   // From a lift top, face whichever way drops most without a cliff, a rope or a tree in the way.
   function bestWay(x, z) {
     let best = [-1e9, 0]; for (let i = 0; i < 24; i++) { const h = i * Math.PI / 12, dx = -Math.sin(h), dz = -Math.cos(h); let sc = 0, y = H(x, z);
@@ -53,17 +53,18 @@ export function makeSkier({ map, terrain, trees, lifts }) {
         let f = s.vx * fx + s.vz * fz, lx = s.vx - f * fx, lz = s.vz - f * fz; const l = Math.hypot(lx, lz), keep = Math.exp(-dt * 4.2), lost = l * (1 - keep);
         s.slip = l; lx *= keep; lz *= keep; f += Math.sign(f || 1) * lost * .45;              // a carved turn keeps some of its speed
         if (i.go) { const up = Math.max(0, G * (gx * fx + gz * fz) / k); if (f < 5) f += (3.2 + Math.min(up, 3.4)) * dt; }   // skate on flats and up small rises
-        s.vx = f * fx + lx; s.vz = f * fz + lz; const n = Math.hypot(s.vx, s.vz), drag = .3 + n * n * (.0185 - .0115 * s.tuck) + s.brake * (8.5 + n * .1); const q = Math.max(0, 1 - drag * dt / Math.max(n, .001)); s.vx *= q; s.vz *= q;
+        s.vx = f * fx + lx; s.vz = f * fz + lz; const n = Math.hypot(s.vx, s.vz), drag = .3 + n * n * (.0185 - .0115 * s.tuck) + s.brake * (8.5 + n * .1) + s.bumps * n * .07; const q = Math.max(0, 1 - drag * dt / Math.max(n, .001)); s.vx *= q; s.vz *= q;
         if (i.hop) { s.vy = Math.max(s.vy, 0) + 4.6; s.grounded = false; s.y += .06; s.air = .06; }
       }
     }
     s.x += s.vx * dt; s.z += s.vz * dt; s.vy -= G * dt; s.y += s.vy * dt;
-    const g = H(s.x, s.z), [ax, az] = slope(s.x, s.z, 1.6), sv = ax * s.vx + az * s.vz;
+    const g = H(s.x, s.z), [ax, az] = slope(s.x, s.z, 1.6), flat = ax * s.vx + az * s.vz, along = (H(s.x + s.vx * .03, s.z + s.vz * .03) - H(s.x - s.vx * .03, s.z - s.vz * .03)) / .06, sv = flat + (along - flat) * .3;   // legs soak up most of each bump
+    s.bumps = terrain.bumps(s.x, s.z);
     if (s.y <= g) {
       const hitV = (sv - s.vy) / Math.sqrt(1 + ax * ax + az * az);
       if (s.mode === 'ski' && s.air > .35 && hitV > 11.5 && !s.safe) crash('fall'); else if (s.mode === 'ski' && s.air > 1.1) say(`${s.air.toFixed(1)} seconds of air!`);
       s.y = g; s.vy = sv; s.air = 0; s.grounded = true;
-    } else if (s.grounded && s.y - g < .35) { s.y += (g - s.y) * Math.min(1, dt * 14); s.air = 0; }   // legs absorb small bumps
+    } else if (s.grounded && s.y - g < .35 + s.bumps * .3) { s.y += (g - s.y) * Math.min(1, dt * 14); s.air = 0; }   // legs absorb small bumps
     else { s.grounded = false; s.air += dt; }
 
     if (!inside(s.x, s.z)) {

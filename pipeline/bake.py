@@ -43,7 +43,7 @@ for x in E:
         if at(core, 2, H, *P[0]) > at(core, 2, H, *P[-1]): P = P[::-1]
         lifts.append(dict(name=t.get('name', ''), kind=t['aerialway'], seats=int(t.get('aerialway:occupancy', 2)), pts=r1(P)))
     elif t.get('piste:type') == 'downhill' and inside(P):
-        runs.append(dict(name=t.get('name', ''), diff=t.get('piste:difficulty', ''), area=t.get('area') == 'yes', back=t.get('piste:grooming') == 'backcountry', pts=r1(P)))
+        runs.append(dict(name=t.get('name', ''), diff=t.get('piste:difficulty', ''), area=t.get('area') == 'yes', back=t.get('piste:grooming') == 'backcountry', bumps=t.get('piste:grooming') == 'mogul', pts=r1(P)))
     elif 'building' in t and inside(P):
         A = abs(sum(P[i][0]*P[i-1][1]-P[i-1][0]*P[i][1] for i in range(len(P))))/2
         if A < 12: continue
@@ -115,10 +115,12 @@ Image.fromarray((shade*255).astype('u1')).convert('RGB').save(f'{OUT}/core_shade
 # ---- skied-out width: near a run line and clear of trees
 def rmask(sel, w): return raster(lambda d, q: [d.polygon(q([tuple(p) for p in r['pts']]), 255) if r['area'] else d.line(q([tuple(p) for p in r['pts']]), 255, w, joint='curve') for r in runs if sel(r)], .5) > 0
 groom = rmask(lambda r: not r['back'] and r['diff'] in ('easy', 'novice', 'intermediate'), 14) & (dens < .3)
-bump = rmask(lambda r: not r['back'] and r['diff'] in ('advanced', 'expert'), 11) & (dens < .3)
+bump = rmask(lambda r: r['bumps'], 13) & (dens < .3) & ~groom   # runs mapped as left to mogul up
+skied = rmask(lambda r: r['diff'] != '', 14)
+print('mogul runs:', sorted({r['name'] for r in runs if r['bumps']}))
 P2 = lambda m: nd.gaussian_filter(m.astype('f4'), 1.2)
 Image.fromarray(np.dstack([P2(groom)*255, P2(plow[::2, ::2])*255, dens*255]).astype('u1')).save(f'{OUT}/core_mask.webp', quality=85, method=6)
-Image.fromarray((P2(bump)*255).astype('u1')).convert('RGB').save(f'{OUT}/core_bump.webp', quality=80, method=6)
+Image.fromarray(np.dstack([P2(bump)*255, P2(skied)*255, np.zeros_like(dens)]).astype('u1')).save(f'{OUT}/core_bump.webp', quality=80, method=6)
 
 # ---- surroundings
 nm = tifffile.imread(f'{RAW}/naip_mid.tif').astype('f4'); l = nm[..., :3].mean(-1); v = (nm[..., 3]-nm[..., 0])/(nm[..., 3]+nm[..., 0]+1)
