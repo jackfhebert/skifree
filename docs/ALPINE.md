@@ -32,3 +32,12 @@ neighbouring resort: scenery only.
 | Scott | B: Scott Ridge, Bobby's Run, Standard Run, Winter Road, Summer Road. K: Chute That Seldom Slides, Promised Land, Gentian Gully, Subway Cirque, Lower 40 Face, Lower 40 Gully. KK: Scott Chute |
 | Lakeview | B: Outer Limits, Mountain View, Leisure Lane, Scotty's Beam, Twilight Zone, Shooting Star, Scott Meadow, Lakeview to Weasel, Reily's Run, Ray's Rut |
 | Sherwood | B: Sherwood Run, Robin Hood, Maid Marian, Nottingham's Notch. K: Sherwood Face, South Face, East Gully, West Gully, CB Chute, Sun Bowl, Big Bend Bowl, Big Bend Keyhole, S.P. Bowl, CK Bench, Sherwood Creek. KK: Grouse Saddle, Grouse Rock. No symbol: F Tree |
+
+## The Broccoli Tree
+
+A real landmark: a huge old juniper on the ridge north of the top of Scott,
+above Gentian Gully (Palisades Tahoe blog, "Most Instagrammable Spots", read
+December 2026: "Head left off Scott Chair and travel north along the
+ridgeline"). The aerial photo does not show which crown it is, so the spot in
+`pipeline/alpine.json` (`landmarks`) is an estimate on the rocky ledges there,
+to be corrected by someone who has stood next to it.

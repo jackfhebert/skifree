@@ -91,3 +91,6 @@ steep real terrain being hard for kids (add steering help on steep runs).
 - **Scope:** Alpental only and Alpine Meadows only, plus Crystal. Neighbouring
   areas (Summit West, Olympic Valley) are scenery, not skiable.
 - **Text:** use real run names, signs and stats freely.
+- Yetis live across the boundary rope on every mountain. Cross it and the nearest
+  one throws you back in, without a crash. Landmark trees (`landmarks` in a
+  mountain's settings) get signs, a place in the lift finder and 100 skittles.

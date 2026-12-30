@@ -2,6 +2,7 @@
 // Heading 0 faces north (-z) and grows to the left, the same as the camera.
 import { makeTurns } from './turns.js';
 const G = 9.81, STEP = 1 / 120;
+export const YETI_LINES = ['The yeti threw you back!', 'Yeti says: my side, your side', 'Yeti toss! Stay inside the orange rope', 'That yeti has a good arm', 'You are not on the yeti\'s guest list'];
 export const CRASH_LINES = {
   tree: ['Tree 1, you 0', 'You hugged a tree', 'The tree did not move', 'Tree says hi'],
   fall: ['Yard sale!', 'That was a big one', 'Ski patrol gives it a 9.5', 'Flat landing, flat skier'],
@@ -17,7 +18,7 @@ export function makeSkier({ map, terrain, trees, lifts, home }) {
   const slope = (x, z, r = 2.2) => [(M(x + r, z) - M(x - r, z)) / (2 * r), (M(x, z + r) - M(x, z - r)) / (2 * r)];
   const steep = (x, z) => Math.hypot(...slope(x, z, 3));
 
-  const s = { mode: 'ski', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, h: 0, turn: 0, brake: 0, tuck: 0, air: 0, slip: 0, crashT: 0, spin: 0, safe: 0, ride: null, msg: null, speed: 0, drop: 0, top: 0, crashes: 0, home: null, arrivals: 0, g: [0, 0], sprinkles: 0, bestTurn: 0, award: null };
+  const s = { mode: 'ski', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, h: 0, turn: 0, brake: 0, tuck: 0, air: 0, slip: 0, crashT: 0, spin: 0, safe: 0, ride: null, msg: null, speed: 0, drop: 0, top: 0, crashes: 0, home: null, arrivals: 0, g: [0, 0], sprinkles: 0, bestTurn: 0, award: null, tosses: 0, toss: null };
   const turns = makeTurns(s, slope, (x, z) => trees.hit(x, z, 3.5), terrain.bumps);
   const say = (text, kind = 'note') => s.msg = { text, kind, id: (s.msg?.id || 0) + 1 };
 
@@ -76,7 +77,8 @@ export function makeSkier({ map, terrain, trees, lifts, home }) {
 
     if (!inside(s.x, s.z)) {
       const [, ex, ez, dx, dz] = edgePoint(s.x, s.z), l = Math.hypot(dx, dz) || 1; let nx = -dz / l, nz = dx / l; if (!inside(ex + nx * 2, ez + nz * 2)) { nx = -nx; nz = -nz; }
-      s.x = ex + nx * 1.5; s.z = ez + nz * 1.5; s.y = Math.max(s.y, H(s.x, s.z)); s.vx = nx * 3; s.vz = nz * 3; if (s.mode === 'ski') { s.h = Math.atan2(-nx, -nz); if (!s.safe) say('Boundary rope. Back you go!'); s.safe = 1; }
+      s.x = ex + nx * 1.5; s.z = ez + nz * 1.5; s.y = Math.max(s.y, H(s.x, s.z)); s.vx = nx * 3; s.vz = nz * 3; if (s.mode === 'ski') { s.h = Math.atan2(-nx, -nz); if (s.safe) s.safe = Math.max(s.safe, 1); else {   // over the rope: a yeti throws you back in
+        s.vx = nx * 5.5; s.vz = nz * 5.5; s.vy = 5; s.y += .4; s.grounded = false; s.safe = 3; s.tosses++; s.toss = [ex, ez, nx, nz]; say(YETI_LINES[(s.tosses - 1) % YETI_LINES.length]); } }
     }
     if (s.y - H(s.x, s.z) < 9) {
       let t = trees.hit(s.x, s.z, .28); for (const p of towers) { const d = Math.hypot(p.x - s.x, p.z - s.z); if (d < .95) t = { x: p.x, z: p.z, d, R: .95 }; }

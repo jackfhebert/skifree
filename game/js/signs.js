@@ -6,7 +6,7 @@ const feet = m => m < 480 ? `${Math.max(10, Math.round(m * 3.28084 / 10) * 10).t
 const words = a => { const d = Math.abs(a) * 57.3; return d < 25 ? 'Straight' : d > 165 ? 'Behind you' : (d > 115 ? 'Turn around ' : '') + (a > 0 ? 'right' : 'left'); };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), short = l => l.name.replace(' Express', '');
 
-export function makeSigns({ guide, ski, terrain, cam, shape, visible }) {
+export function makeSigns({ guide, ski, terrain, cam, shape, visible, landmarks = [] }) {
   const $ = id => document.getElementById(id), S = ski.s, box = $('signs'), row = box.lastElementChild, chip = $('finder'); let top = null, list = [], goal = null, picked = false, t = 0, way = null;
   const turn = (x, z, yaw) => wrap(yaw - Math.atan2(-(x - S.x), -(z - S.z)));   // to the right is positive
   const pick = (l, by) => { goal = l; picked = by; t = 0; };
@@ -18,11 +18,11 @@ export function makeSigns({ guide, ski, terrain, cam, shape, visible }) {
       const how = o.lift ? o.run?.name || feet(o.far) : ''; e.querySelector('u').textContent = how; e.querySelector('i').className = shape[o.run?.diff] || ''; if (!o.run?.diff) e.querySelector('i').hidden = true; if (o.lift) e.onclick = () => { pick(o.lift, true); clear(); $('view').focus(); }; return e; }));
   }
   const clear = () => { top = null; };
-  const choices = () => ski.chairs.map(l => [l, guide.route(l, S.x, S.z, S.y)]).filter(q => q[1]).sort((a, b) => a[1].far - b[1].far).map(q => q[0]);
+  const choices = () => [...ski.chairs, ...landmarks].map(l => [l, guide.route(l, S.x, S.z, S.y)]).filter(q => q[1]).sort((a, b) => a[1].far - b[1].far).map(q => q[0]);
   function next() { const c = choices(); if (c.length) pick(c[(c.indexOf(goal) + 1) % c.length], true); }
   chip.onclick = () => { next(); $('view').focus(); };
 
-  const marks = ski.chairs.map(l => { const e = document.createElement('span'); e.className = 'base'; e.innerHTML = '<b></b> <i></i>'; e.firstChild.textContent = liftName(l); e.style.display = 'none'; $('labels').append(e); return { l, e, p: new THREE.Vector3(l.base.x, terrain.height(l.base.x, l.base.z) + 9, l.base.z), w: 0 }; }), q = new THREE.Vector3();
+  const marks = [...ski.chairs, ...landmarks].map(l => { const e = document.createElement('span'); e.className = 'base'; e.innerHTML = '<b></b> <i></i>'; e.firstChild.textContent = liftName(l); e.style.display = 'none'; $('labels').append(e); return { l, e, p: new THREE.Vector3(l.base.x, terrain.height(l.base.x, l.base.z) + (l.h || 8) + 1, l.base.z), w: 0 }; }), q = new THREE.Vector3();
   function update(dt, on) {
     const skiing = on && S.mode !== 'lift', yaw = cam.rotation.y;
     if (skiing && (t -= dt) < 0) { t = .25; way = goal && guide.route(goal, S.x, S.z, S.y);

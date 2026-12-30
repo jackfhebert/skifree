@@ -8,6 +8,7 @@ import { MOUNTAINS, choose, change } from './mountains.js';
 import { makeTouch } from './touch.js';
 import { makeGuide } from './guide.js';
 import { makeSigns } from './signs.js';
+import { buildYetis, buildLandmarks } from './fun.js';
 import { makeRider, buildRope, JACKETS } from './rider.js';
 
 const $ = id => document.getElementById(id), EDGE = 3900, V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -30,6 +31,7 @@ async function start() {
   say('Starting the lifts', .92); await pause();
   const lifts = buildLifts(map, terrain), runs = buildRuns(map, terrain); scene.add(lifts.group, buildBuildings(map, terrain), runs, buildRope(map, terrain));
   const ski = makeSkier({ map, terrain, trees, lifts: lifts.lifts, home: mountain.home }), S = ski.s, rider = makeRider(terrain); scene.add(...rider.objects);
+  const yetis = buildYetis(map, terrain, trees, ski.inside), marks = buildLandmarks(map, terrain), found = new Set(); let tossed = 0; scene.add(yetis.group, marks.group);
   let mode = 'ski';
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: U,
     vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position*1000.,1.); gl_Position=p; }',
@@ -66,6 +68,7 @@ async function start() {
   if (map.places.rainier) tag('Mt. Rainier', V(map.places.rainier[0], 4500, map.places.rainier[1]), 'peak'); tag(map.places.lodge2 ? 'West lodge' : 'Lodge', on(lx, lz, 22), 'lift'); if (map.places.lodge2) tag('Central lodge', on(...map.places.lodge2, 22), 'lift');
   for (const l of lifts.lifts) tag(l.name || 'Carpet', l.base.clone().lerp(l.top, .5).setY(terrain.height((l.base.x + l.top.x) / 2, (l.base.z + l.top.z) / 2) + 24), 'lift');
   const seen = new Set(); for (const r of map.runs) if (r.name && !seen.has(r.name)) { seen.add(r.name); const q = r.area ? r.pts.reduce((a, p) => [a[0] + p[0] / r.pts.length, a[1] + p[1] / r.pts.length], [0, 0]) : r.pts[r.pts.length >> 1]; tag(r.name, on(...q, 10), '', DIFF[r.diff] || '#c65a11'); }
+  for (const m of marks.list) tag(m.name, m.base.clone().setY(m.base.y + m.h + 3), 'lift');
   for (const s of map.spots || []) tag(s.name, on(...s.p, 10), '', DIFF[s.diff]);
   const q = V(0, 0, 0), order = { peak: 0, lift: 1, '': 2 };
   const visible = p => { for (let i = 1; i < 24; i++) { const t = i / 24; q.copy(cam.position).lerp(p, t); if (q.y < terrain.height(q.x, q.z) - 2) return false; } return true; };
@@ -102,7 +105,7 @@ async function start() {
   const useLift = () => { if (S.mode === 'lift') return ski.unload(), snap = true; const l = S.mode === 'ski' && ski.nearLift(); if (l) { ski.board(l); mark(); } };
   const again = () => { ski.leaveLift(); S.home ? ski.startAt(S.home) : ski.startBase(); atTop(); rider.clearTracks(); snap = true; };
   const SHAPE = { novice: 'green', easy: 'green', intermediate: 'blue', advanced: 'black', expert: 'black two', extreme: 'black two' };
-  const signs = makeSigns({ guide: makeGuide({ map, terrain, chairs: ski.chairs, inside: ski.inside, bases: mountain.bases }), ski, terrain, cam, shape: SHAPE, visible });
+  const signs = makeSigns({ guide: makeGuide({ map, terrain, chairs: ski.chairs, inside: ski.inside, bases: mountain.bases, landmarks: marks.list }), landmarks: marks.list, ski, terrain, cam, shape: SHAPE, visible });
   const atTop = () => S.home ? signs.arrive(S.home) : signs.clear(); let arrivals = 0;
   function skiCamera(dt) {
     if (S.arrivals !== arrivals) { arrivals = S.arrivals; snap = true; atTop(); }
@@ -127,6 +130,7 @@ async function start() {
     $('speed').textContent = Math.round(S.speed * 2.23694); $('drop').textContent = Math.round(S.drop * 3.28084).toLocaleString('en-US'); $('best').textContent = Math.round(S.top * 2.23694); $('crashes').textContent = S.crashes; $('crashword').textContent = S.crashes === 1 ? 'crash' : 'crashes';
     if ((runT -= dt) < 0) { runT = .2; const r = S.mode === 'ski' ? ski.runAt(run) : null; if (r !== run) { run = r; $('run').hidden = !r; if (r) { $('run').lastElementChild.textContent = r.name; $('run').firstElementChild.className = SHAPE[r.diff] || 'orange'; } }
       const l = S.mode === 'ski' && ski.nearLift(); $('prompt').hidden = !(l || S.mode === 'lift'); $('prompt').lastElementChild.textContent = S.mode === 'lift' ? ski.midStop() ? 'Get off at the mid station' : `Riding ${S.ride.l.name}. Skip to the top` : l ? `Ride ${l.name}` : ''; }
+    for (const m of marks.list) if (!found.has(m) && S.mode === 'ski' && Math.hypot(m.base.x - S.x, m.base.z - S.z) < 16) { found.add(m); S.sprinkles += 100; award({ n: 100 }); flash(`You found the ${m.name}!`); }
     if (S.award && S.award.id !== awardId) { awardId = S.award.id; award(S.award); }
     if (S.msg && S.msg.id !== msgId) { msgId = S.msg.id; msgT = S.msg.kind === 'crash' ? 2.6 : 2; $('msg').textContent = S.msg.text; $('msg').className = S.msg.kind; } msgT -= dt; $('msg').hidden = msgT <= 0;
   }
@@ -159,7 +163,8 @@ async function start() {
   const has = (...k) => k.some(x => keys.has(x)) ? 1 : 0, COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], want = V(0, 0, 0), up = V(0, 1, 0);
   let last = performance.now(), clock = 0, slow = 0, frames = 0;
   function frame(now) {
-    const raw = (now - last) / 1000, dt = Math.min(raw, .1); last = now; clock += dt; U.time.value = clock;
+    const raw = (now - last) / 1000, dt = Math.max(0, Math.min(raw, .1)); last = now; clock += dt; U.time.value = clock;
+    if (S.tosses !== tossed) { tossed = S.tosses; yetis.toss(...S.toss); } yetis.update(dt, cam.position, S);
     lifts.tick(dt); const T = touch.held; if (mode === 'fly' && (touch.pad.x || touch.pad.y || T.has('up') || T.has('down')) && (tween || ride)) { tween = ride = null; mark(); }
     if (mode === 'ski') {
       ski.step(dt, { steer: Math.max(-1, Math.min(1, has('KeyA', 'ArrowLeft') - has('KeyD', 'ArrowRight') - touch.pad.x)), go: has('KeyW', 'ArrowUp') || +touch.held.has('go'), brake: has('KeyS', 'ArrowDown') || +touch.held.has('brake'), hop }); hop = false; skiCamera(dt); hud(dt); yaw.y = cam.rotation.y; yaw.p = cam.rotation.x;
@@ -183,6 +188,6 @@ async function start() {
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame); say('Ready', 1); $('loading').classList.add('done'); setHide(false); touch.start();
-  window.lookTest = { signs, touch, skiCamera, ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
+  window.lookTest = { yetis, marks, signs, touch, skiCamera, ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
 }
 start().catch(e => { console.error(e); $('status').textContent = 'The mountain could not load: ' + e.message; });

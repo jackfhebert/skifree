@@ -32,7 +32,8 @@ export const MOUNTAINS = {
       ['Top of Summit', down(S, 40, 14, 16), on(lx, lz, 40)],
       ['Back side', on(W.base.x + 350, W.base.z + 450, 420), on(W.top.x, W.top.z, 0)],
       ['Top of Scott', down(C, 30, 14, 14), on(lx, lz, 40)],
-      ['Lake Tahoe', by(K, -60, 10, 40), V(12000, 1900, K.top.z + 2500)]]; } },
+      ['Lake Tahoe', by(K, -60, 10, 40), V(12000, 1900, K.top.z + 2500)],
+      ['Broccoli Tree', on(828, -1322, 7), on(841, -1362, 7)]]; } },
   crystal: { name: 'Crystal Mountain', blurb: 'Huge, with Mt. Rainier next door. 9 chairlifts and a gondola', data: 'crystal', home: 'Chinook Express', bases: { 'Chinook Express': 'Base' }, starts: ['Mt. Rainier Gondola', 'Chinook Express', 'Rainier Express', 'Forest Queen Express', 'Green Valley', 'Northway', 'Chair 6', 'Quicksilver'],
     views({ map, V, on, by, down, L }) { const [lx, lz] = map.places.lodge, G = L['Mt. Rainier Gondola'], C = L['Chair 6'], Q = L['Forest Queen Express'], N = L['Northway'], Y = L['Green Valley'], [rx, rz] = map.places.rainier; return [
       ['Parking lot', on(...map.places.lot, 8), on(G.top.x + 300, G.top.z, 60)],

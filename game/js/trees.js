@@ -53,6 +53,7 @@ export function buildTrees(map, img, terrain, edge) {
   // trunks in 8 m buckets, for collisions
   const W8 = Math.ceil(map.coreSize / 8), key = (x, z) => Math.floor((z + C) / 8) * W8 + Math.floor((x + C) / 8), near = new Map();
   for (const a of cells.values()) for (let i = 0; i < a.length; i += 7) { const x = a[i], z = a[i + 2]; if (Math.abs(x) >= C || Math.abs(z) >= C) continue; const k = key(x, z); near.has(k) ? near.get(k).push(x, z, a[i + 3]) : near.set(k, [x, z, a[i + 3]]); }
+  for (const m of map.landmarks || []) { const k = key(...m.p); near.has(k) ? near.get(k).push(...m.p, 95) : near.set(k, [...m.p, 95]); }   // a big trunk
   const hit = (x, z, r) => { for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const l = near.get(key(x + i * 8, z + j * 8)); if (l) for (let q = 0; q < l.length; q += 3) { const d = Math.hypot(l[q] - x, l[q + 1] - z), R = r + .12 + l[q + 2] * .012; if (d < R) return { x: l[q], z: l[q + 1], d, R }; } } return null; };
   const tiles = []; let n = 0;
   for (const a of cells.values()) {

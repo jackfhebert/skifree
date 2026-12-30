@@ -169,5 +169,6 @@
    "name": "Little Carpet"
   }
  },
- "ways_out": true
+ "ways_out": true,
+ "landmarks": [{"name": "Broccoli Tree", "p": [841, -1362], "h": 15}]
 }

@@ -82,6 +82,8 @@ clear = plow | nd.binary_dilation(bmask, iterations=3) | liftmask
 # keep the middle of each run line skiable (mapped lines can clip a tree); named tree runs are left alone
 for sel, w in ((('easy', 'novice', 'intermediate'), 8), (('advanced', 'expert'), 4)):
     clear |= raster(lambda d, q: [d.line(q([tuple(p) for p in r['pts']]), 255, w) for r in runs if r['diff'] in sel and not r['area'] and 'rees' not in r['name']]) > 0
+for m in C.get('landmarks', []):                          # room around a landmark tree, which the game draws itself
+    a, b = int(m['p'][1]+H), int(m['p'][0]+H); clear[a-11:a+11, b-11:b+11] = True
 chm[clear] = 0
 sm = nd.gaussian_filter(chm, .7); pk = (sm == nd.maximum_filter(sm, 5)) & (sm > 3)
 iy, ix = np.nonzero(pk); ht = sm[iy, ix]*1.05
@@ -147,7 +149,7 @@ lit = np.clip(1-(terr[iy, ix]-ground[iy, ix]-ht*.6)/6, 0, 1)
 o = np.lexsort((ix//150, iy//150)); q = lambda a: np.round(a).astype('u2')
 ts = min(18, 65535//N); X, Z = q((tx+H)*ts), q((tz+H)*ts); B = np.stack([X >> 8, X & 255, Z >> 8, Z & 255, q(ht*5), q(lit*255)], 1).astype('u1')[o]
 w = 1024; rows = -(-len(B)*2//w); buf = np.zeros(w*rows*3, 'u1'); buf[:B.size] = B.ravel(); Image.fromarray(buf.reshape(rows, w, 3)).save(f'{OUT}/trees.png', optimize=True)
-meta.update({k: C[k] for k in ('treeline', 'lake') if k in C}); meta.update(treeScale=ts, spots=[dict(name=a, diff=b, p=[x, z]) for a, b, x, z in NM.get('spots', [])], trees=len(B), lifts=lifts, runs=runs, buildings=blds, peaks=peaks)
+meta.update({k: C[k] for k in ('treeline', 'lake', 'landmarks') if k in C}); meta.update(treeScale=ts, spots=[dict(name=a, diff=b, p=[x, z]) for a, b, x, z in NM.get('spots', [])], trees=len(B), lifts=lifts, runs=runs, buildings=blds, peaks=peaks)
 # ---- ways out: some bowls are mapped without the slope below them. From each loose end, find the natural line down to the nearest run or lift
 def ways_out():
     from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import dijkstra
