@@ -87,7 +87,7 @@ async function start() {
   function begin(i) { setMode('ski'); ski.leaveLift(); STARTS[i][1](); atTop(); rider.clearTracks(); snap = true; mark($('starts').children[i]); cv.focus(); }
   STARTS.forEach(([n], i) => { const b = document.createElement('button'), k = document.createElement('kbd'); k.textContent = i + 1; b.append(k, n); b.onclick = () => begin(i); $('starts').append(b); });
   function setMode(m) { if (m === mode) return; mode = m; tween = ride = null; vel.set(0, 0, 0); keys.clear(); touch.clear(); if (m === 'ski') snap = true; else { U.focus.value.w = 0; terrain.focus(0, 0, false); ski.leaveLift(); yaw.p = Math.max(-.6, cam.rotation.x); yaw.y = cam.rotation.y; } mark(); document.body.dataset.mode = m; rider.objects.forEach(o => o.visible = m === 'ski'); $('mode').lastChild.textContent = m === 'ski' ? 'Fly around' : 'Back to skiing'; }
-  // each jacket color keeps its own jar of sprinkles, so two skiers can share a computer
+  // each jacket color keeps its own jar of skittles (saved under the older name, sprinkles), so two skiers can share a computer
   let jars = {}, shown = 0, awardId = 0, counted = 0; try { jars = JSON.parse(localStorage.sprinkles || '{}') || {}; } catch {}
   const jar = () => +jars[JACKETS[color]] || 0, showJar = () => { $('jar').textContent = jar().toLocaleString('en-US'); $('hud').style.setProperty('--jacket', JACKETS[color]); };
   function award(a) {
