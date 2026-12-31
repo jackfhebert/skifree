@@ -14,6 +14,7 @@ import { findLodges, makeSnacks } from './snacks.js';
 import { makeRider, buildRope } from './rider.js';
 import { makePlayers } from './players.js';
 import { makeMissions } from './missions.js';
+import { makeGems, makeChime } from './gems.js';
 
 const $ = id => document.getElementById(id), EDGE = 3900, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const FILES = { core: 'core_h.png', mid: 'mid_h.png', far: 'far_h.png', shade: 'core_shade.webp', mask: 'core_mask.webp', bump: 'core_bump.webp', midTex: 'mid_tex.webp', trees: 'trees.png' };
@@ -100,8 +101,9 @@ async function start() {
   // each player has their own jar of skittles
   let shown = 0, awardId = 0, counted = 0;
   const jar = () => players.now.skittles, showJar = () => { $('jar').textContent = jar().toLocaleString('en-US'); $('whose').textContent = players.now.name; $('hud').style.setProperty('--jacket', players.now.coat); };
+  const bank = () => { players.now.skittles += S.sprinkles - counted; counted = S.sprinkles; players.save(); showJar(); };
   function award(a) {
-    players.now.skittles += S.sprinkles - counted; counted = S.sprinkles; players.save(); showJar(); rider.sprinkle(S, Math.min(190, a.n));
+    bank(); rider.sprinkle(S, Math.min(190, a.n));
     const e = document.createElement('div'); e.className = 'pop'; e.textContent = '+' + a.n; e.style.fontSize = Math.min(88, 26 + Math.sqrt(a.n) * 5.5) + 'px'; e.style.left = 50 + (shown++ % 2 ? 9 : -9) + '%'; $('hud').append(e); setTimeout(() => e.remove(), 1300);
     const good = a.turn || 0; if (good) $('last').textContent = a.n; if (good >= 100) flash('Perfect turn!'); else if (good >= 70) flash('Steep and smooth!');
   }
@@ -121,7 +123,12 @@ async function start() {
   const chart = makeTrailMap({ map, img, ski, places, names: SHAPE, facing: () => S.mode === 'lift' || flown ? S.h : cam.rotation.y, trip: () => signs.trip && 'place' in signs.trip ? signs.trip.place : signs.trip, onClose: back, onGo: p => { missions.helped(); signs.guideTo(p); },
     plan: p => { const r = S.mode === 'lift' ? S.ride.l : null; return guide.plan(p.lift || p, r ? r.top.x + r.dir.x * 9 : S.x, r ? r.top.z + r.dir.z * 9 : S.z, r ? r.top.y : S.y, true); } });
   const snacks = makeSnacks({ ski, lodges, jar: () => jar(), flash: t => flash(t), onClose: back, spend: n => { players.now.skittles -= n; players.save(); showJar(); }, free: (l, s) => missions.free(l, s), onEat: (l, s) => missions.ate(l, s) });
-  const missions = makeMissions({ area: id, ski, terrain, guide, places, lodges, signs, strays: yetis.strays, who: () => players.now, save: players.save, flash: t => flash(t), shape: SHAPE, onClose: back, onOpen() { if (isTouch()) menu(false); if (mode !== 'ski') setMode('ski'); }, pay: n => { S.sprinkles += n; award({ n }); } });
+  const missions = makeMissions({ area: id, ski, terrain, guide, places, lodges, signs, strays: yetis.strays, gemAhead: () => gems.next(), who: () => players.now, save: players.save, flash: t => flash(t), shape: SHAPE, onClose: back, onOpen() { if (isTouch()) menu(false); if (mode !== 'ski') setMode('ski'); }, pay: n => { S.sprinkles += n; award({ n }); } });
+  // snow gems: a chime each, climbing as you string them together
+  const chime = makeChime(), tick = document.createElement('div'); tick.className = 'gem'; tick.hidden = true; $('hud').append(tick); let tickT = 0;
+  const gems = makeGems({ map, terrain, trees, ski, onGem(n, combo, big) { S.sprinkles += n; bank(); chime.note(combo - 1); tick.textContent = `+${n}` + (combo > 2 ? `  ${combo} in a row` : ''); tick.classList.toggle('big', !!big); tick.hidden = false; tick.style.animation = 'none'; void tick.offsetWidth; tick.style.animation = ''; tickT = 1.1; missions.gem(); },
+    onLine(n, all) { S.sprinkles += n; award({ n }); chime.tada(); flash(`All ${all} gems!`); } }); scene.add(gems.group);
+  const heard = () => { $('sound').lastChild.textContent = chime.on ? 'Sound is on' : 'Sound is off'; }; heard(); $('sound').onclick = () => { chime.toggle(); heard(); cv.focus(); };
   let flown = false; const showMap = () => { menu(isTouch() ? false : !document.querySelector('nav').hidden); flown = mode !== 'ski'; if (flown) setMode('ski'); chart.open(); }; $('mapbtn').onclick = showMap;
   const atTop = () => S.home ? signs.arrive(S.home) : signs.clear(); let arrivals = 0;
   function skiCamera(dt) {
@@ -147,7 +154,7 @@ async function start() {
     $('speed').textContent = Math.round(S.speed * 2.23694); $('drop').textContent = Math.round(S.drop * 3.28084).toLocaleString('en-US'); $('best').textContent = Math.round(S.top * 2.23694); $('crashes').textContent = S.crashes; $('crashword').textContent = S.crashes === 1 ? 'crash' : 'crashes';
     if ((runT -= dt) < 0) { runT = .2; const r = S.mode === 'ski' ? ski.runAt(run) : null; if (r !== run) { run = r; $('run').hidden = !r; if (r) { $('run').lastElementChild.textContent = r.name; $('run').firstElementChild.className = SHAPE[r.diff] || 'orange'; } }
       const l = S.mode === 'ski' && !hungry() && ski.nearLift(); const food = !l && snacks.nearby(); $('prompt').hidden = !(l || food || S.mode === 'lift'); $('prompt').lastElementChild.textContent = S.mode === 'lift' ? ski.midStop() ? 'Get off at the mid station' : `Riding ${S.ride.l.name}. Skip to the top` : l ? `Ride ${l.name}` : food ? `Get a snack at ${food.name}` : ''; }
-    snacks.tick(dt); missions.update(dt);
+    snacks.tick(dt); missions.update(dt); if ((tickT -= dt) < 0) tick.hidden = true;
     for (const m of marks.list) if (!found.has(m) && S.mode === 'ski' && Math.hypot(m.base.x - S.x, m.base.z - S.z) < 16) { found.add(m); S.sprinkles += 100; award({ n: 100 }); flash(`You found the ${m.name}!`); }
     if (S.award && S.award.id !== awardId) { awardId = S.award.id; const twice = S.snack === 'double'; if (twice) S.sprinkles += S.award.n; award({ n: S.award.n * (twice ? 2 : 1), turn: S.award.n }); }
     if (S.msg && S.msg.id !== msgId) { msgId = S.msg.id; msgT = S.msg.kind === 'crash' ? 2.6 : 2; $('msg').textContent = S.msg.text; $('msg').className = S.msg.kind; } msgT -= dt; $('msg').hidden = msgT <= 0;
@@ -184,7 +191,7 @@ async function start() {
   let last = performance.now(), clock = 0, slow = 0, frames = 0;
   function frame(now) {
     const raw = (now - last) / 1000, dt = Math.max(0, Math.min(raw, .1)); last = now; if ((chart.shown || snacks.shown || players.shown || missions.shown) && !redo) { requestAnimationFrame(frame); return; } redo = false; clock += dt; U.time.value = clock;
-    if (S.tosses !== tossed) { tossed = S.tosses; yetis.toss(...S.toss); } yetis.update(dt, cam, S, met);
+    if (S.tosses !== tossed) { tossed = S.tosses; yetis.toss(...S.toss); } yetis.update(dt, cam, S, met); gems.update(dt, cam, mode === 'ski', renderer.domElement.height);
     lifts.tick(dt, cam.position); const T = touch.held; if (mode === 'fly' && (touch.pad.x || touch.pad.y || T.has('up') || T.has('down')) && (tween || ride)) { tween = ride = null; mark(); }
     if (mode === 'ski') {
       ski.step(dt, { steer: Math.max(-1, Math.min(1, has('KeyA', 'ArrowLeft') - has('KeyD', 'ArrowRight') - touch.pad.x)), go: has('KeyW', 'ArrowUp') || +touch.held.has('go'), brake: has('KeyS', 'ArrowDown') || +touch.held.has('brake'), hop }); hop = false; skiCamera(dt); hud(dt); yaw.y = cam.rotation.y; yaw.p = cam.rotation.x;
@@ -208,6 +215,6 @@ async function start() {
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame); say('Ready', 1); $('loading').classList.add('done'); setHide(false); touch.start();
-  window.lookTest = { missions, players, rider, guide, chart, snacks, lodges, places, yetis, marks, signs, touch, skiCamera, ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
+  window.lookTest = { gems, chime, missions, players, rider, guide, chart, snacks, lodges, places, yetis, marks, signs, touch, skiCamera, ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
 }
 start().catch(e => { console.error(e); $('status').textContent = 'The mountain could not load: ' + e.message; });
