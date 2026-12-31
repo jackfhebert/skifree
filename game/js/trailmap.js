@@ -7,7 +7,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mid = (a, b) => [(a[0] +
 export function makePlaces({ map, ski, terrain, landmarks, lodges }) {
   const out = [], runs = new Map(), H = terrain.base;
   for (const r of map.runs) { if (!r.name || !r.diff || !r.pts.some(p => ski.inside(...p))) continue; const start = r.area ? r.pts.filter(p => ski.inside(...p)).reduce((a, b) => H(...b) > H(...a) ? b : a) : r.pts.find(p => ski.inside(...p)), y = H(...start), o = runs.get(r.name); if (o) { o.parts.push(r); if (y > o.y) Object.assign(o, { y, start, run: r }); } else runs.set(r.name, { y, start, run: r, parts: [r] }); }
-  for (const [name, o] of runs) { const pts = o.run.pts, top = o.run.area ? [o.start] : pts.slice(0, Math.max(1, Math.ceil(pts.length * .3))); out.push({ kind: 'run', name, diff: o.run.diff, parts: o.parts, landmark: true, base: { x: o.start[0], z: o.start[1] }, reach: 45,
+  for (const [name, o] of runs) { const pts = o.run.pts, top = o.run.area ? [o.start] : pts.slice(0, Math.max(1, Math.ceil(pts.length * .3))); out.push({ kind: 'run', name, diff: o.run.diff, parts: o.parts, run: o.run, landmark: true, base: { x: o.start[0], z: o.start[1] }, reach: 45,
     here: (x, z) => top.some(p => Math.hypot(p[0] - x, p[1] - z) < 26) || o.run.area && ski.inside(x, z, o.run.pts) }); }
   for (const s of map.spots || []) if (!runs.has(s.name) && ski.inside(...s.p)) out.push({ kind: 'run', name: s.name, diff: s.diff, parts: [], landmark: true, base: { x: s.p[0], z: s.p[1] }, reach: 80, here: (x, z) => Math.hypot(s.p[0] - x, s.p[1] - z) < 60 });
   for (const l of ski.chairs) out.push({ kind: 'lift', name: liftName(l), lift: l, base: l.base, here: (x, z) => Math.hypot(l.base.x - x, l.base.z - z) < 26 });

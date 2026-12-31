@@ -26,7 +26,9 @@
   <button id="finder" hidden title="Find another lift"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 12h-6v10H9V12H3z"/></svg><b></b><i></i><kbd>L</kbd><u></u></button>
   <div id="treat" hidden></div>
   <button id="mapbtn"><kbd>M</kbd>Map</button>
+  <button id="mission"><kbd>G</kbd><i aria-hidden="true">★</i><span id="missiontext">Missions</span></button>
   <div id="msg" hidden></div>
+  <div id="banner" role="status" hidden><p></p><b></b><span></span></div>
   <button id="prompt" hidden><kbd>F</kbd><span></span></button>
   <div id="candy"><span id="whose"></span><b id="jar">0</b> skittles<small>Last turn <span id="last">0</span></small></div>
   <div id="stats"><p><b id="speed">0</b> mph</p><p><b id="drop">0</b> ft skied</p><p><b id="best">0</b> mph best</p><p><b id="crashes">0</b> <span id="crashword">crashes</span></p></div>
@@ -44,6 +46,11 @@
   <div id="card" aria-live="polite" hidden><div><i></i><b></b></div><p id="how"></p><button id="guide">Guide me</button></div>
 </section>
 <section id="snacks" role="dialog" aria-label="Snacks" hidden><div><h2></h2><p></p><div id="counter"></div><button id="snackclose">No thanks</button></div></section>
+<section id="board" role="dialog" aria-label="Missions" hidden><div><h2></h2><p></p>
+  <div id="jobs"></div>
+  <label id="boldbox"><input type="checkbox" id="bold">No arrows, double pay</label>
+  <div id="nowbox"><b id="nowtitle"></b><span id="nowstep"></span><span id="nowpay"></span><button id="showme"></button><button id="giveup">Give up</button></div>
+  <button id="deal">Different missions</button><button id="boardclose">Keep skiing</button></div></section>
 <section id="player" role="dialog" aria-labelledby="who" hidden><div>
   <div class="top"><h2 id="who"></h2><button id="pclose">Close</button></div>
   <div id="roster"><div id="people"></div><button id="padd">Add a player</button></div>
@@ -54,7 +61,7 @@
     <div id="extras"><label><input type="checkbox" id="tutu">Tutu</label><label><input type="checkbox" id="horn">Unicorn horn</label></div>
     <div class="end"><button id="pback" type="button">Back</button><button id="premove" type="button">Remove</button><button id="pgo">Let's go</button></div></div></div></form>
 </div></section>
-<footer hidden><p class="ski"><b>← →</b> steer, <b>↑</b> push or tuck, <b>↓</b> brake, <b>Space</b> hop, <b>F</b> ride lift, <b>L</b> find another lift, <b>M</b> trail map, <b>R</b> back to the top, <b>drag</b> to look around. <b>Turns earn skittles:</b> steeper, rounder and bumpier is worth more, up to 100. <b>C</b> changes player; each has their own jar</p><p class="fly"><b>Drag</b> to look, <b>W A S D</b> to fly, <b>E</b> up, <b>Q</b> down, <b>Shift</b> faster, <b>scroll</b> to change speed</p>
+<footer hidden><p class="ski"><b>← →</b> steer, <b>↑</b> push or tuck, <b>↓</b> brake, <b>Space</b> hop, <b>F</b> ride lift, <b>L</b> find another lift, <b>M</b> trail map, <b>G</b> missions, <b>R</b> back to the top, <b>drag</b> to look around. <b>Turns earn skittles:</b> steeper, rounder and bumpier is worth more, up to 100. <b>C</b> changes player; each has their own jar</p><p class="fly"><b>Drag</b> to look, <b>W A S D</b> to fly, <b>E</b> up, <b>Q</b> down, <b>Shift</b> faster, <b>scroll</b> to change speed</p>
 <p class="credit">Terrain: USGS 3DEP. Photos: USDA NAIP. Trees: Meta and WRI canopy height map. Lifts and runs: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p></footer>
 <script type="module" src="js/main.js"></script>
 </body>

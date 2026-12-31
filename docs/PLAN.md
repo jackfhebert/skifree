@@ -100,6 +100,11 @@ steep real terrain being hard for kids (add steering help on steep runs).
   is up, with the skier in the middle. Pick any run, lift or lodge and "Guide me" leads there.
 - Players (C, or "Change player"): name, skis or snowboard, coat, pants and helmet colors,
   tutu, unicorn horn. Each has their own jar of skittles, saved only on that device.
+- Missions (G, or the pink button; `missions.js`): ski a run to the bottom, ride one lift and
+  ski to another without taking a third, fetch a snack (free on that mission), high five 3
+  yetis, find a landmark. They pay 300 to 1,000 skittles, double with no arrows. Only places the
+  guide can reach are offered. Nothing is timed and nobody fails; leave a run and you try
+  again from its top.
 - Snacks: ski up to a lodge (`snacks` in `mountains.js`, menus in `snacks.js`). Prices and
   powers are made up; the food is what the real place is known for:
   - Alpental, West and Central: summitatsnoqualmie.com/dining (Tiroler Stube, Stan's Café,

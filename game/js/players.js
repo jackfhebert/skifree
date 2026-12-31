@@ -4,8 +4,8 @@ import { U, setSun } from './common.js';
 import { makeFigure } from './rider.js';
 
 export const COLORS = [['Orange', '#e4572e'], ['Red', '#c4161c'], ['Pink', '#e83f8e'], ['Purple', '#7a3fc4'], ['Blue', '#1a56c4'], ['Sky', '#1fa3dc'], ['Teal', '#0f8f83'], ['Green', '#2fa84f'], ['Lime', '#a5d32a'], ['Yellow', '#f2b705'], ['White', '#eef1f4'], ['Black', '#1d2229']];
-const NEW = { name: '', ride: 'ski', coat: '#e4572e', pants: '#1d2229', helmet: '#1d2229', tutu: false, horn: false, skittles: 0 }, HEX = /^#[0-9a-f]{6}$/i, $ = id => document.getElementById(id);
-const clean = p => ({ ...NEW, ...p, name: String(p.name || 'Skier').slice(0, 14), ride: p.ride === 'board' ? 'board' : 'ski', tutu: p.tutu === true, horn: p.horn === true, skittles: Math.max(0, +p.skittles || 0), ...Object.fromEntries(['coat', 'pants', 'helmet'].map(k => [k, HEX.test(p[k]) ? p[k] : NEW[k]])) });
+const NEW = { name: '', ride: 'ski', coat: '#e4572e', pants: '#1d2229', helmet: '#1d2229', tutu: false, horn: false, skittles: 0, missions: 0 }, HEX = /^#[0-9a-f]{6}$/i, $ = id => document.getElementById(id);
+const clean = p => ({ ...NEW, ...p, name: String(p.name || 'Skier').slice(0, 14), ride: p.ride === 'board' ? 'board' : 'ski', tutu: p.tutu === true, horn: p.horn === true, skittles: Math.max(0, +p.skittles || 0), missions: Math.max(0, +p.missions || 0), done: Array.isArray(p.done) ? p.done.filter(d => typeof d === 'string') : [], ...Object.fromEntries(['coat', 'pants', 'helmet'].map(k => [k, HEX.test(p[k]) ? p[k] : NEW[k]])) });
 
 export function makePlayers() {
   let list = [], now = 0, onClose = null, onChange = () => {}, editing = null, draft = null, sure = false; const box = $('player');
@@ -38,5 +38,5 @@ export function makePlayers() {
   $('pclose').onclick = () => close();
   function open(cb) { onClose = cb || null; $('pclose').hidden = !list.length; box.hidden = false; roster(); }
   function close() { if (!list.length) return; box.hidden = true; const f = onClose; onClose = null; f?.(); }
-  return { open, close, save, ready: () => new Promise(r => list.length ? r() : open(r)), get now() { return list[now] || NEW; }, get list() { return list; }, get shown() { return !box.hidden; }, set onChange(f) { onChange = f; } };
+  return { open, close, save, ready: () => new Promise(r => list.length ? r() : open(r)), get now() { return list[now] || NEW; }, get index() { return now; }, get list() { return list; }, get shown() { return !box.hidden; }, set onChange(f) { onChange = f; } };
 }

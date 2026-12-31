@@ -13,6 +13,7 @@ import { makePlaces, makeTrailMap } from './trailmap.js';
 import { findLodges, makeSnacks } from './snacks.js';
 import { makeRider, buildRope } from './rider.js';
 import { makePlayers } from './players.js';
+import { makeMissions } from './missions.js';
 
 const $ = id => document.getElementById(id), EDGE = 3900, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const FILES = { core: 'core_h.png', mid: 'mid_h.png', far: 'far_h.png', shade: 'core_shade.webp', mask: 'core_mask.webp', bump: 'core_bump.webp', midTex: 'mid_tex.webp', trees: 'trees.png' };
@@ -100,25 +101,27 @@ async function start() {
   let shown = 0, awardId = 0, counted = 0;
   const jar = () => players.now.skittles, showJar = () => { $('jar').textContent = jar().toLocaleString('en-US'); $('whose').textContent = players.now.name; $('hud').style.setProperty('--jacket', players.now.coat); };
   function award(a) {
-    players.now.skittles += S.sprinkles - counted; counted = S.sprinkles; players.save(); showJar(); rider.sprinkle(S, a.n);
-    const e = document.createElement('div'); e.className = 'pop'; e.textContent = '+' + a.n; e.style.fontSize = 26 + Math.sqrt(a.n) * 5.5 + 'px'; e.style.left = 50 + (shown++ % 2 ? 9 : -9) + '%'; $('hud').append(e); setTimeout(() => e.remove(), 1300);
-    $('last').textContent = a.n; const good = a.turn || 0; if (good >= 100) flash('Perfect turn!'); else if (good >= 70) flash('Steep and smooth!');
+    players.now.skittles += S.sprinkles - counted; counted = S.sprinkles; players.save(); showJar(); rider.sprinkle(S, Math.min(190, a.n));
+    const e = document.createElement('div'); e.className = 'pop'; e.textContent = '+' + a.n; e.style.fontSize = Math.min(88, 26 + Math.sqrt(a.n) * 5.5) + 'px'; e.style.left = 50 + (shown++ % 2 ? 9 : -9) + '%'; $('hud').append(e); setTimeout(() => e.remove(), 1300);
+    const good = a.turn || 0; if (good) $('last').textContent = a.n; if (good >= 100) flash('Perfect turn!'); else if (good >= 70) flash('Steep and smooth!');
   }
   const flash = t => { msgT = 1.8; $('msg').textContent = t; $('msg').className = 'note'; };
-  players.onChange = () => { counted = S.sprinkles; rider.dress(players.now); showJar(); }; rider.dress(players.now); showJar();
+  let owner = players.index; players.onChange = () => { if (owner !== players.index) { owner = players.index; missions.cancel(); } counted = S.sprinkles; rider.dress(players.now); showJar(); }; rider.dress(players.now); showJar();
   $('mode').onclick = () => { setMode(mode === 'ski' ? 'fly' : 'ski'); cv.focus(); }; const who = () => { if (isTouch()) menu(false); players.open(() => { keys.clear(); touch.clear(); hop = false; cv.focus(); }); }; $('jacket').onclick = who;
-  const useLift = () => { if (S.mode === 'lift') return ski.unload(), snap = true; const l = S.mode === 'ski' && ski.nearLift(); if (l) { ski.board(l); mark(); } else if (S.mode === 'ski') { const d = snacks.nearby(); if (d) snacks.open(d); } };
+  const hungry = () => { const m = missions.now; return m?.kind === 'snack' && snacks.nearby()?.name === m.lodge.name; };   // on a snack mission the counter comes before the lift
+  const useLift = () => { if (S.mode === 'lift') return ski.unload(), snap = true; const l = S.mode === 'ski' && !hungry() && ski.nearLift(); if (l) { ski.board(l); mark(); } else if (S.mode === 'ski') { const d = snacks.nearby(); if (d) snacks.open(d); } };
   const again = () => { ski.leaveLift(); S.home ? ski.startAt(S.home) : ski.startBase(); atTop(); rider.clearTracks(); snap = true; };
   const SHAPE = { novice: 'green', easy: 'green', intermediate: 'blue', advanced: 'black', expert: 'black two', extreme: 'black two' };
   const guide = makeGuide({ map, terrain, chairs: ski.chairs, inside: ski.inside, bases: mountain.bases, landmarks: marks.list }), visited = new Set();
-  const met = how => { if (how === 'five') { S.sprinkles += 10; award({ n: 10 }); flash('Yeti high five!'); } else flash('Oof! You bonked a yeti'); };
+  const met = how => { if (how === 'five') { S.sprinkles += 10; award({ n: 10 }); flash('Yeti high five!'); missions.five(); } else flash('Oof! You bonked a yeti'); };
   const signs = makeSigns({ guide, landmarks: marks.list, ski, terrain, cam, shape: SHAPE, visible, onFound(p) { const first = p.kind === 'run' && !visited.has(p.name); visited.add(p.name); if (first) { S.sprinkles += 25; award({ n: 25 }); } if (p.kind !== 'mark') flash(p.kind === 'run' ? `You found ${p.name}!` : p.kind === 'snack' ? `${p.name}: time for a snack` : `Here is the ${p.name}`); } });
   // the trail map and the snack counter: the mountain waits while they are open
   const lodges = findLodges({ map, ski, trees, names: mountain.snacks || [], guide }), places = makePlaces({ map, ski, terrain, landmarks: marks.list, lodges });
   const back = () => { keys.clear(); touch.clear(); hop = false; cv.focus(); };
-  const chart = makeTrailMap({ map, img, ski, places, names: SHAPE, facing: () => S.mode === 'lift' || flown ? S.h : cam.rotation.y, trip: () => signs.trip, onClose: back, onGo: p => signs.guideTo(p),
+  const chart = makeTrailMap({ map, img, ski, places, names: SHAPE, facing: () => S.mode === 'lift' || flown ? S.h : cam.rotation.y, trip: () => signs.trip && 'place' in signs.trip ? signs.trip.place : signs.trip, onClose: back, onGo: p => { missions.helped(); signs.guideTo(p); },
     plan: p => { const r = S.mode === 'lift' ? S.ride.l : null; return guide.plan(p.lift || p, r ? r.top.x + r.dir.x * 9 : S.x, r ? r.top.z + r.dir.z * 9 : S.z, r ? r.top.y : S.y, true); } });
-  const snacks = makeSnacks({ ski, lodges, jar: () => jar(), flash: t => flash(t), onClose: back, spend: n => { players.now.skittles -= n; players.save(); showJar(); } });
+  const snacks = makeSnacks({ ski, lodges, jar: () => jar(), flash: t => flash(t), onClose: back, spend: n => { players.now.skittles -= n; players.save(); showJar(); }, free: (l, s) => missions.free(l, s), onEat: (l, s) => missions.ate(l, s) });
+  const missions = makeMissions({ area: id, ski, terrain, guide, places, lodges, signs, strays: yetis.strays, who: () => players.now, save: players.save, flash: t => flash(t), shape: SHAPE, onClose: back, onOpen() { if (isTouch()) menu(false); if (mode !== 'ski') setMode('ski'); }, pay: n => { S.sprinkles += n; award({ n }); } });
   let flown = false; const showMap = () => { menu(isTouch() ? false : !document.querySelector('nav').hidden); flown = mode !== 'ski'; if (flown) setMode('ski'); chart.open(); }; $('mapbtn').onclick = showMap;
   const atTop = () => S.home ? signs.arrive(S.home) : signs.clear(); let arrivals = 0;
   function skiCamera(dt) {
@@ -143,8 +146,8 @@ async function start() {
   function hud(dt) {
     $('speed').textContent = Math.round(S.speed * 2.23694); $('drop').textContent = Math.round(S.drop * 3.28084).toLocaleString('en-US'); $('best').textContent = Math.round(S.top * 2.23694); $('crashes').textContent = S.crashes; $('crashword').textContent = S.crashes === 1 ? 'crash' : 'crashes';
     if ((runT -= dt) < 0) { runT = .2; const r = S.mode === 'ski' ? ski.runAt(run) : null; if (r !== run) { run = r; $('run').hidden = !r; if (r) { $('run').lastElementChild.textContent = r.name; $('run').firstElementChild.className = SHAPE[r.diff] || 'orange'; } }
-      const l = S.mode === 'ski' && ski.nearLift(); const food = !l && snacks.nearby(); $('prompt').hidden = !(l || food || S.mode === 'lift'); $('prompt').lastElementChild.textContent = S.mode === 'lift' ? ski.midStop() ? 'Get off at the mid station' : `Riding ${S.ride.l.name}. Skip to the top` : l ? `Ride ${l.name}` : food ? `Get a snack at ${food.name}` : ''; }
-    snacks.tick(dt);
+      const l = S.mode === 'ski' && !hungry() && ski.nearLift(); const food = !l && snacks.nearby(); $('prompt').hidden = !(l || food || S.mode === 'lift'); $('prompt').lastElementChild.textContent = S.mode === 'lift' ? ski.midStop() ? 'Get off at the mid station' : `Riding ${S.ride.l.name}. Skip to the top` : l ? `Ride ${l.name}` : food ? `Get a snack at ${food.name}` : ''; }
+    snacks.tick(dt); missions.update(dt);
     for (const m of marks.list) if (!found.has(m) && S.mode === 'ski' && Math.hypot(m.base.x - S.x, m.base.z - S.z) < 16) { found.add(m); S.sprinkles += 100; award({ n: 100 }); flash(`You found the ${m.name}!`); }
     if (S.award && S.award.id !== awardId) { awardId = S.award.id; const twice = S.snack === 'double'; if (twice) S.sprinkles += S.award.n; award({ n: S.award.n * (twice ? 2 : 1), turn: S.award.n }); }
     if (S.msg && S.msg.id !== msgId) { msgId = S.msg.id; msgT = S.msg.kind === 'crash' ? 2.6 : 2; $('msg').textContent = S.msg.text; $('msg').className = S.msg.kind; } msgT -= dt; $('msg').hidden = msgT <= 0;
@@ -159,10 +162,11 @@ async function start() {
   cv.onpointerup = cv.onpointercancel = e => { if (e.pointerId === dragId) drag = null; };
   cv.addEventListener('wheel', e => { e.preventDefault(); speed = Math.max(8, Math.min(500, speed * Math.exp(-e.deltaY * .0012))); }, { passive: false });
   addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.code; const open = players.shown ? players : chart.shown ? chart : snacks.shown ? snacks : null;
-    if (open) { if (!e.repeat && (k === 'Escape' || k === 'KeyM' && open === chart && e.target !== $('find') || k === 'KeyF' && open === snacks)) open.close(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.code; const open = players.shown ? players : chart.shown ? chart : snacks.shown ? snacks : missions.shown ? missions : null;
+    if (open) { if (!e.repeat && (k === 'Escape' || k === 'KeyM' && open === chart && e.target !== $('find') || k === 'KeyF' && open === snacks || k === 'KeyG' && open === missions)) open.close(); return; }
     if (mode === 'ski') { if (/^Digit[1-9]$/.test(k)) return STARTS[+k[5] - 1] && begin(+k[5] - 1);
       if (k === 'Space') { e.preventDefault(); if (!e.repeat) hop = true; return; } if (k === 'KeyF') return e.repeat || useLift(); if (k === 'KeyR') return again(); if (k === 'KeyL') return e.repeat || signs.next(); }
+    if (k === 'KeyG') return e.repeat || missions.open();
     if (e.repeat && /Key[VC]/.test(k)) return; if (k === 'KeyV') return setMode(mode === 'ski' ? 'fly' : 'ski'); if (k === 'KeyC' && mode === 'ski') { e.preventDefault(); return who(); }
     if (/^Digit[1-9]$/.test(k) && VIEWS[+k[5] - 1]) return go(+k[5] - 1);
     if (e.repeat && /Key[NH]/.test(k)) return;
@@ -179,7 +183,7 @@ async function start() {
   const has = (...k) => k.some(x => keys.has(x)) ? 1 : 0, COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], want = V(0, 0, 0), up = V(0, 1, 0);
   let last = performance.now(), clock = 0, slow = 0, frames = 0;
   function frame(now) {
-    const raw = (now - last) / 1000, dt = Math.max(0, Math.min(raw, .1)); last = now; if ((chart.shown || snacks.shown || players.shown) && !redo) { requestAnimationFrame(frame); return; } redo = false; clock += dt; U.time.value = clock;
+    const raw = (now - last) / 1000, dt = Math.max(0, Math.min(raw, .1)); last = now; if ((chart.shown || snacks.shown || players.shown || missions.shown) && !redo) { requestAnimationFrame(frame); return; } redo = false; clock += dt; U.time.value = clock;
     if (S.tosses !== tossed) { tossed = S.tosses; yetis.toss(...S.toss); } yetis.update(dt, cam, S, met);
     lifts.tick(dt, cam.position); const T = touch.held; if (mode === 'fly' && (touch.pad.x || touch.pad.y || T.has('up') || T.has('down')) && (tween || ride)) { tween = ride = null; mark(); }
     if (mode === 'ski') {
@@ -204,6 +208,6 @@ async function start() {
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame); say('Ready', 1); $('loading').classList.add('done'); setHide(false); touch.start();
-  window.lookTest = { players, rider, guide, chart, snacks, lodges, places, yetis, marks, signs, touch, skiCamera, ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
+  window.lookTest = { missions, players, rider, guide, chart, snacks, lodges, places, yetis, marks, signs, touch, skiCamera, ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
 }
 start().catch(e => { console.error(e); $('status').textContent = 'The mountain could not load: ' + e.message; });

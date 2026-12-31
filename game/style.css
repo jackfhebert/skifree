@@ -100,12 +100,12 @@ body.touch #mapbtn{right:auto;left:calc(max(14px,env(safe-area-inset-left)) + 92
 /* snacks */
 #treat{position:absolute;left:50%;top:140px;transform:translateX(-50%);padding:6px 12px 4px;border-radius:6px;background:#fff;color:#14181d;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 2px 10px #0004}#hud.choosing #treat{display:none}
 body.touch #treat{left:max(14px,env(safe-area-inset-left));top:calc(max(12px,env(safe-area-inset-top)) + 54px);transform:none;font-size:15px}
-#snacks{position:fixed;inset:0;z-index:4;display:grid;place-items:center;background:#10243b80;padding:16px}
-#snacks>div{width:min(430px,100%);max-height:100%;overflow:auto;padding:20px;border-radius:8px;background:#fff;color:#14181d}#snacks h2{margin:0;font-size:28px;font-weight:900;line-height:1.1}#snacks p{margin:4px 0 14px}
+#snacks,#board{position:fixed;inset:0;z-index:4;display:grid;place-items:center;background:#10243b80;padding:16px}
+#snacks>div,#board>div{width:min(430px,100%);max-height:100%;overflow:auto;padding:20px;border-radius:8px;background:#fff;color:#14181d}#snacks h2,#board h2{margin:0;font-size:28px;font-weight:900;line-height:1.1}#snacks p,#board p{margin:4px 0 14px}
 #counter{display:grid;gap:8px}#counter button{display:grid;grid-template-columns:44px 1fr auto;gap:0 10px;padding:10px 14px 8px 8px;background:#e9eff6}#counter button:hover{background:#ffe08a}#counter button:disabled{opacity:.5;cursor:default;background:#e9eff6}
 #counter span{grid-row:1/3;font-size:32px;line-height:1;text-align:center}#counter b{font-size:19px;font-weight:900}#counter i{grid-row:2;grid-column:2;font-style:normal;font-weight:400}#counter u{grid-row:1/3;grid-column:3;text-decoration:none}
-#snackclose{justify-content:center;min-height:44px;margin-top:10px;color:#12365c}#snackclose:hover{background:#e9eff6}
-#snacks button:focus-visible,#map button:focus-visible{outline-color:#12365c}
+#snackclose,#boardclose,#deal{justify-content:center;min-height:44px;margin-top:10px;color:#12365c}#snackclose:hover,#boardclose:hover,#deal:hover{background:#e9eff6}
+#snacks button:focus-visible,#board button:focus-visible,#map button:focus-visible{outline-color:#12365c}
 /* players */
 #whose{display:block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:900}body.touch #whose{max-width:96px}
 #stats{top:158px}#mapbtn{top:314px}body.touch #stats{top:calc(max(12px,env(safe-area-inset-top)) + 104px)}
@@ -125,3 +125,17 @@ body.touch #treat{left:max(14px,env(safe-area-inset-left));top:calc(max(12px,env
 @media(max-width:640px){#editor{grid-template-columns:1fr;gap:12px}#player canvas{min-height:0;height:210px}#colors div{grid-template-columns:repeat(6,1fr);gap:8px 6px;justify-items:center}#colors button{width:34px}#colors fieldset{display:grid;grid-template-columns:64px 1fr;align-items:center}#colors legend{float:left;padding:0}#player>div{padding:14px}#player .end button{flex:1;justify-content:center}}
 #extras{display:flex;gap:8px}#extras label{display:flex;flex:1;align-items:center;gap:10px;min-height:46px;padding:4px 14px 2px;border-radius:4px;background:#e9eff6;cursor:pointer}#extras label:has(:checked){background:#ffd0e8}#extras input{width:22px;height:22px;margin:-2px 0 0;accent-color:#c2297d;color-scheme:light}
 @media(max-width:640px) and (max-height:900px){#player canvas{height:180px}#fields{gap:10px}#colors{gap:8px}}
+/* missions */
+#counter .want{background:#ffe08a}#board p:empty{display:none}
+#mission{position:absolute;right:16px;top:366px;width:auto;max-width:250px;pointer-events:auto;min-height:44px;padding:6px 16px 4px 12px;border-radius:6px;background:#d6246e;color:#fff;box-shadow:0 2px 10px #0004;font-size:18px;line-height:1.15;text-align:left}#mission:hover{background:#b81b5b}#mission i{display:none;font-style:normal;margin-top:-3px}
+body.touch #mission{right:auto;left:max(14px,env(safe-area-inset-left));top:calc(max(12px,env(safe-area-inset-top)) + 52px);max-width:min(250px,calc(100vw - 150px));padding:5px 14px 3px 12px;font-size:16px}body.touch #mission i{display:block}
+body.touch #hud.choosing #mission{display:none}body.touch #treat{top:calc(max(12px,env(safe-area-inset-top)) + 108px)}
+#jobs{display:grid;gap:8px}#jobs button{display:grid;grid-template-columns:34px 1fr auto;gap:12px;min-height:58px;padding:10px 14px 8px 12px;background:#e9eff6;font-size:18px;line-height:1.2;text-align:left}#jobs button:hover{background:#ffe08a}#jobs span{font-size:28px;line-height:1;justify-self:center}#jobs b{font-weight:900}#jobs u{text-decoration:none;font-size:20px;font-weight:900;color:#b81b5b;font-variant-numeric:tabular-nums}
+#jobs .green,#jobs .blue,#jobs .black,#jobs .orange{width:20px;height:20px;background:#111418}#jobs .green{background:#1f9d4d;border-radius:50%}#jobs .blue{background:#1769d2}#jobs .black{transform:rotate(45deg) scale(.85)}#jobs .orange{background:#c65a11}#jobs .two{transform:rotate(45deg) scale(.62);box-shadow:16px -16px 0 #111418;translate:-6px 0}
+#boldbox{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:10px;padding:4px 14px 2px;border-radius:4px;background:#ffe3ef;font-weight:700;cursor:pointer}#boldbox input{width:22px;height:22px;margin:-2px 0 0;accent-color:#c2297d;color-scheme:light}
+#nowbox{display:grid;gap:6px}#nowtitle{font-size:22px;font-weight:900;line-height:1.15;margin-top:8px}#nowstep:empty{display:none}#nowbox button{justify-content:center;min-height:48px;background:#e9eff6}#nowbox #showme{margin-top:8px;background:var(--gold);font-size:18px}
+#board [hidden]{display:none!important}
+#banner{position:absolute;left:0;right:0;top:30%;padding:18px 16px 14px;text-align:center;background:linear-gradient(90deg,#12365c00,#12365ce6 18% 82%,#12365c00);animation:banner .35s ease-out}#banner p{margin:0;color:var(--gold);font-weight:900;font-size:26px;line-height:1.1}#banner b{display:block;font-size:clamp(28px,5vw,46px);font-weight:900;line-height:1.1}#banner span{display:block;margin-top:4px;font-size:19px}#banner.win p{font-size:clamp(40px,8vw,84px)}
+#hud:has(#banner:not([hidden])) #msg{visibility:hidden}
+@keyframes banner{0%{opacity:0;scale:1.25}100%{opacity:1;scale:1}}@media(prefers-reduced-motion:reduce){#banner{animation:none}}
+@media(orientation:landscape){body.touch #banner{top:20%}}

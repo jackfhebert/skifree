@@ -21,12 +21,12 @@ export function findLodges({ map, ski, trees, names, guide }) {
     return best ? [{ name, base: { x: best[1], z: best[2] }, here: (x, z) => near(x, z, b.pts) < 14 }] : []; });
 }
 
-export function makeSnacks({ ski, lodges, jar, spend, flash, onClose }) {
-  const $ = id => document.getElementById(id), S = ski.s, box = $('snacks'); let left = 0, now = null, menu = [];
-  const eat = s => { if (jar() < s.cost) return; spend(s.cost); now = s; left = LAST; S.snack = s.id; close(); flash(`${s.icon} ${s.name}! ${s.does}`); };
-  const row = s => { const e = document.createElement('button'); e.innerHTML = '<span></span><b></b><i></i><u></u>'; e.children[0].textContent = s.icon; e.children[1].textContent = s.name; e.children[2].textContent = s.does; e.children[3].textContent = s.cost ? `${s.cost} skittles` : 'Free'; e.disabled = jar() < s.cost; e.onclick = () => eat(s); return e; };
+export function makeSnacks({ ski, lodges, jar, spend, flash, onClose, free = () => false, onEat = () => {} }) {
+  const $ = id => document.getElementById(id), S = ski.s, box = $('snacks'); let left = 0, now = null, menu = [], at = null; const price = s => free(at, s) ? 0 : s.cost;
+  const eat = s => { if (jar() < price(s)) return; spend(price(s)); now = s; left = LAST; S.snack = s.id; close(); flash(`${s.icon} ${s.name}! ${s.does}`); onEat(at, s); };
+  const row = s => { const e = document.createElement('button'); e.innerHTML = '<span></span><b></b><i></i><u></u>'; e.children[0].textContent = s.icon; e.children[1].textContent = s.name; e.children[2].textContent = s.does; e.children[3].textContent = free(at, s) ? 'Mission' : s.cost ? `${s.cost} skittles` : 'Free'; e.classList.toggle('want', free(at, s)); e.disabled = jar() < price(s); e.onclick = () => eat(s); return e; };
   $('snackclose').onclick = () => close();
-  function open(l) { let where; [where, ...menu] = MENUS[l.name]; box.querySelector('h2').textContent = l.name; box.querySelector('p').textContent = `${where}. You have ${jar().toLocaleString('en-US')} skittles`; $('counter').replaceChildren(...menu.map(row)); box.hidden = false; $('counter').firstChild.focus({ focusVisible: false }); }
+  function open(l) { let where; at = l; [where, ...menu] = MENUS[l.name]; box.querySelector('h2').textContent = l.name; box.querySelector('p').textContent = `${where}. You have ${jar().toLocaleString('en-US')} skittles`; $('counter').replaceChildren(...menu.map(row)); box.hidden = false; $('counter').firstChild.focus({ focusVisible: false }); }
   function close() { box.hidden = true; onClose(); }
   const nearby = () => S.mode === 'ski' && Math.hypot(S.vx, S.vz) < 4 ? lodges.find(l => l.here(S.x, S.z)) || null : null;
   function tick(dt) { if (now && (left -= dt) <= 0) { now = null; S.snack = null; } $('treat').hidden = !now; if (now) $('treat').textContent = `${now.icon} ${now.on} ${Math.ceil(left)}s`; }
