@@ -7,7 +7,7 @@ canvas:active{cursor:grabbing}
 h1{margin:0;font-weight:900;font-size:34px;line-height:1.05}
 #loading{z-index:5;position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;background:var(--sign);transition:opacity .6s}
 #loading.done{opacity:0;pointer-events:none}
-#loading h1{font-size:52px}#loading p{margin:0}
+#loading h1{font-size:52px}#loading.picking h1{font-size:28px;margin-top:12px}#game{font-size:72px;font-weight:900;line-height:1;text-align:center;letter-spacing:-.01em}#loading:not(.picking) #game{font-size:26px}#game span{display:flex;justify-content:center;gap:.16em;margin-top:.2em}#game i{width:.2em;height:.2em;border-radius:50%;background:#e0162b}#game i:nth-child(2){background:#ff7a1a}#game i:nth-child(3){background:#ffd21f}#game i:nth-child(4){background:#2fb344}#game i:nth-child(5){background:#a45be0}#loading p{margin:0}
 #bar{width:min(320px,70vw);height:8px;border-radius:4px;background:#ffffff33;overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--gold)}
 header,nav,footer{position:fixed;left:16px;background:var(--sign);border-radius:6px;box-shadow:0 2px 10px #0004}
 header{top:16px;padding:12px 16px 9px}header p{margin:2px 0 0;font-variant-numeric:tabular-nums}
@@ -81,7 +81,7 @@ body.touch #finder{top:60px;min-height:40px;font-size:16px}
 /* main screen */
 #pick{display:none}#loading.picking #pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;width:min(640px,88vw);margin-top:10px}#loading.picking #status,#loading.picking #bar{display:none}
 #pick button{display:block;padding:20px 20px 16px;border-radius:8px;background:var(--gold);color:#10243b;font-weight:400;font-size:16px;line-height:1.3}#pick button:hover{background:#ffd658}#pick b{display:block;font-size:28px;font-weight:900;line-height:1.1;margin-bottom:4px}#pick button:focus-visible{outline-color:#fff}
-@media(max-width:600px),(max-height:480px){#loading.picking h1{font-size:36px}}
+@media(max-width:600px),(max-height:480px){#loading.picking h1{font-size:24px;margin-top:4px}#loading.picking #game{font-size:46px}}
 /* trail map */
 #mapbtn{position:absolute;right:16px;top:292px;width:auto;pointer-events:auto;min-height:44px;padding:4px 16px 2px 12px;border-radius:6px;background:var(--gold);color:#10243b;box-shadow:0 2px 10px #0004;font-size:18px}#mapbtn:hover{background:#ffd658}#mapbtn kbd{background:#10243b22}
 body.touch #mapbtn{right:auto;left:calc(max(14px,env(safe-area-inset-left)) + 92px);top:max(12px,env(safe-area-inset-top));padding:4px 18px 2px}

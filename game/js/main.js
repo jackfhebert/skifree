@@ -21,7 +21,7 @@ const FILES = { core: 'core_h.png', mid: 'mid_h.png', far: 'far_h.png', shade: '
 const pause = () => new Promise(r => setTimeout(r));
 
 async function start() {
-  const players = makePlayers(); await players.ready(); const id = await choose(players), mountain = MOUNTAINS[id], DATA = `data/${mountain.data}/`; document.title = 'Ski ' + mountain.name; document.querySelectorAll('#loading h1, header h1').forEach(e => e.textContent = mountain.name);
+  const players = makePlayers(); await players.ready(); const id = await choose(players), mountain = MOUNTAINS[id], DATA = `data/${mountain.data}/`; document.title = `${mountain.name} | Skittle Summit`; document.querySelectorAll('#loading h1, header h1').forEach(e => e.textContent = mountain.name);
   const say = (t, f) => { $('status').textContent = t; $('bar').firstChild.style.width = f * 100 + '%'; };
   const map = await (await fetch(DATA + 'map.json')).json(), img = {}; let done = 0; const names = Object.keys(FILES);
   await Promise.all(names.map(async k => { img[k] = await loadPixels(DATA + FILES[k]); say('Loading the mountain', ++done / names.length * .6); }));
