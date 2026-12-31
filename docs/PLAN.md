@@ -135,4 +135,5 @@ steep real terrain being hard for kids (add steering help on steep runs).
 ## Races
 - `game/js/race.js` lays gates down a run's own line (30 m apart, clear of trees, stopping where the run goes flat), runs the clock and draws the rival. `missions.js` offers one race in every set of missions, pays medals and keeps each player's best time (saved with the player, on this device only).
 - `pipeline/races.js` makes `game/data/races/AREA.json`: a robot skis each course at several speeds. Only courses it gets down clean at two or more speeds, with at least 11 gates, are offered. Its best run, slowed by 12%, is the yeti. Run it again after changing a map, the trees or the skiing: courses whose gate count no longer matches are dropped.
-- Gold: beat the yeti. Silver: within 15%. Bronze: within 35%. A missed gate adds 2 seconds. Once someone beats the yeti, the record holder's own run becomes the one to chase.
+- You choose who to race. `game/js/animals.js` has the penguin, bear, moose, yeti and fox; all follow the yeti's line, each at its own pace (`k`) and gold payout (`pay`). Once anyone has a time on a course, the family record can be raced too.
+- Gold: beat your rival. Silver: within 15%. Bronze: within 35%. They pay 100%, 60% and 40% of the rival's gold, finishing pays 20%. A missed gate adds 2 seconds.

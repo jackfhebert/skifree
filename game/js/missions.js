@@ -2,6 +2,7 @@
 import { liftName } from './guide.js';
 import { MENUS } from './snacks.js';
 import { layCourse, clock, MEDALS } from './race.js';
+import { RACERS } from './animals.js';
 
 const PAY = { novice: 300, easy: 300, intermediate: 500, advanced: 800, expert: 1000, extreme: 1000 }, FIVES = 3, GEMS = 30;
 const short = l => l.name.replace(' Express', ''), dist = (p, x, z) => Math.hypot(p[0] - x, p[1] - z), any = a => a[Math.random() * a.length | 0];
@@ -18,9 +19,10 @@ export function makeMissions({ race, yetiTimes = [], all, trees, area, ski, terr
   // races: only on runs where the test yeti got down clean, so every course can be skied
   let laid = null; const courses = () => laid ||= yetiTimes.flatMap(y => { const r = runs.find(q => q.p.name === y.name), course = r && layCourse(r.pts, { H: terrain.height, trees, inside: ski.inside }); return course && y.s.length === course.gates.length ? [{ ...r, course, yeti: { name: 'Yeti', t: y.t, s: y.s, path: y.path } }] : []; });
   const recKey = m => `${area}:${m.to.name}`, times = m => all().flatMap(p => { const b = p.races?.[recKey(m)]; return b && b.s.length === m.course.gates.length ? [{ name: p.name, look: p, me: p === who(), ...b }] : []; }).sort((a, b) => a.t - b.t);
-  const rival = m => { const b = times(m)[0]; return b && b.t < m.yeti.t ? b.me ? { ...b, name: 'Your best' } : b : m.yeti; };
+  // who you can race here: every animal at its own pace along the yeti's line, and the family record once there is one
+  const foes = m => { const b = times(m)[0], v = m.yeti; return [...(b ? [{ ...b, id: 'record', icon: '👑', pay: 1000, k: 1, name: b.me ? 'Your best' : b.name, the: b.me ? 'your best' : b.name, title: b.me ? 'Your best time' : `${b.name}'s record`, says: 'The family record' }] : []), ...RACERS.map(a => ({ ...a, title: a.name, the: `the ${a.name.toLowerCase()}`, t: +(v.t * a.k).toFixed(2), s: v.s.map(q => q * a.k), path: v.path }))]; };
   const MAKE = {
-    race: ({ p, pts, course, yeti }) => ({ kind: 'race', key: 'race:' + p.name, icon: '🏁', title: `Race down ${p.name}`, pay: MEDALS[0][3], to: p, pts, course, yeti, stage: 0 }),
+    race: ({ p, pts, course, yeti }) => ({ kind: 'race', key: 'race:' + p.name, icon: '🏁', title: `Race down ${p.name}`, pay: Math.max(...RACERS.map(a => a.pay)), to: p, pts, course, yeti, stage: 0 }),
     run: ({ p, pts }) => ({ kind: 'run', key: 'run:' + p.name, icon: p.diff, title: `Ski ${p.name}`, pay: PAY[p.diff] || 500, to: p, pts, stage: 0, i: 0 }),
     link: ([a, b, far]) => ({ kind: 'link', key: `link:${a.name}>${b.name}`, icon: '🚡', title: `Ride ${short(a)}, then ski to the ${liftName(b)}`, pay: Math.min(900, 300 + Math.round(far / 300) * 50), a, b, to: placeOf(a), stage: 0 }),
     snack: ([l, s]) => ({ kind: 'snack', key: `snack:${l.name}:${s.name}`, icon: s.icon, title: s.task ? `${s.task} at ${l.name}` : `Get ${/s$|soup|pizza|chili|sushi|cocoa|cream|chips/i.test(s.name) && !/slice/.test(s.name) ? 'the' : 'a'} ${s.name.replace(/^./, c => c.toLowerCase())} at ${l.name}`, pay: 400, lodge: l, snack: s, to: places.find(p => p.kind === 'snack' && p.name === l.name), stage: 0 }),
@@ -36,12 +38,12 @@ export function makeMissions({ race, yetiTimes = [], all, trees, area, ski, terr
   function deal() {
     const old = offers.map(m => m.key), easy = r => /novice|easy|intermediate/.test(r.p.diff), marks = places.filter(p => p.kind === 'mark'), treats = lodges.flatMap(l => (MENUS[l.name] || []).slice(1).filter(s => !s.skip).map(s => [l, s])); linked ||= links();
     const a = find(runs.filter(easy), MAKE.run, old), b = find(runs.filter(r => !easy(r)), MAKE.run, old), last = Math.random() < .4 ? any([MAKE.five, MAKE.gem])() : marks.length && Math.random() < .35 ? find(marks, MAKE.mark) : find(treats, MAKE.snack, old);
-    offers = [find(courses(), MAKE.race, old), a, find(linked, MAKE.link, old), last || MAKE.five(), b].filter(Boolean);
+    offers = [find(courses(), MAKE.race, old) || courses().length && MAKE.race(any(courses())), a, find(linked, MAKE.link, old), last || MAKE.five(), b].filter(Boolean);
   }
 
   const worth = m => m.pay * (m.bold ? 2 : 1);
   function step(m) {   // what to do next, in a few words
-    if (m.kind === 'race') return m.stage ? `Racing ${m.to.name}` : `Get to the race start at the top of ${m.to.name}`;
+    if (m.kind === 'race') return m.stage ? `Racing ${m.foe.the}` : `Get to the race start at the top of ${m.to.name}`;
     if (m.kind === 'run') return m.stage ? `Ski ${m.to.name} to the bottom` : `Get to the top of ${m.to.name}`;
     if (m.kind === 'link') return m.stage === 2 ? `Now ski to the ${liftName(m.b)}` : m.stage ? `Ride ${short(m.a)} to the top` : `Ride the ${liftName(m.a)}`;
     if (m.kind === 'five') return `High five ${FIVES} yetis: ${m.n} of ${FIVES}`; if (m.kind === 'gem') return `Grab snow gems: ${m.n} of ${GEMS}`; return m.title;
@@ -58,7 +60,7 @@ export function makeMissions({ race, yetiTimes = [], all, trees, area, ski, terr
   }
   function chip() { $('missiontext').textContent = now ? step(now) : 'Missions'; $('mission').classList.toggle('on', !!now); }
   const banner = (a, b, c, win) => { const e = $('banner'), id = ++shown; e.className = win ? 'win' : ''; e.children[0].textContent = a; e.children[1].textContent = b; e.children[2].textContent = c; e.hidden = true; void e.offsetWidth; e.hidden = false; setTimeout(() => { if (id === shown) e.hidden = true; }, win ? 4200 : 2600); };
-  function go(stage) { now.stage = stage; chip(); if (now.kind === 'race' && stage) { signs.guideTo(null); race.begin(now.course, rival(now)); } else lead(); }
+  function go(stage) { now.stage = stage; chip(); if (now.kind === 'race' && stage) { signs.guideTo(null); race.begin(now.course, now.foe); } else lead(); }
   function start(m) { now = { ...m, bold }; offers = []; close(); if (m.kind === 'link' && S.mode === 'lift' && S.ride.l === m.a) now.stage = 1; go(now.stage); banner('Mission', m.title, `${m.kind === 'race' ? 'Up to ' : ''}${worth(now).toLocaleString('en-US')} skittles`); }
   function pass() { const m = now, n = worth(m), w = who(); if (!done(m)) w.done.push(key(m)); w.missions++; end(); pay(n); banner('Mission passed!', `+${n.toLocaleString('en-US')} skittles`, m.title, true); save(); }
   function end() { if (now?.kind === 'race') race.clear(); if (now && !now.bold) signs.guideTo(null); now = null; offers = []; chip(); }
@@ -78,20 +80,20 @@ export function makeMissions({ race, yetiTimes = [], all, trees, area, ski, terr
     } else if (m.kind === 'mark') { if (!lift && m.to.here(S.x, S.z)) pass(); }
   }
   // the finish: a medal for how close you came to the yeti, then the family's times
-  let last = null;
+  let last = null, picking = null;
   function finished(run) {
-    const m = now, w = who(), before = times(m), mine = before.find(b => b.me), medal = MEDALS.find(q => run.t <= m.yeti.t * q[2]), n = medal[3] * (m.bold ? 2 : 1), best = !mine || run.t < mine.t, record = before.length > 0 && run.t < before[0].t;
+    const m = now, w = who(), before = times(m), mine = before.find(b => b.me), medal = MEDALS.find(q => run.t <= m.foe.t * q[2]), n = Math.round(m.foe.pay * medal[3] * (m.bold ? 2 : 1)), best = !mine || run.t < mine.t, record = before.length > 0 && run.t < before[0].t;
     if (best) (w.races ||= {})[recKey(m)] = run; if (!done(m)) w.done.push(key(m)); w.missions++; last = { m, run, medal, n, best: best && !!mine, record }; now = null; offers = []; chip(); pay(n); save();
   }
   function podium() {
-    const { m, run, medal, n, best, record } = last, box = $('podium'), list = [...times(m), { name: 'Yeti', t: m.yeti.t }].sort((a, b) => a.t - b.t); if (!m) return;
+    const { m, run, medal, n, best, record } = last, box = $('podium'), list = [...times(m), ...(m.foe.look ? [] : [m.foe])].sort((a, b) => a.t - b.t); if (!m) return;
     $('medal').textContent = medal[0]; box.querySelector('h2').textContent = medal[1]; $('racename').textContent = m.to.name; $('mytime').textContent = clock(run.t);
     $('racenote').textContent = [record ? 'New course record!' : best ? 'Your best time yet!' : '', run.missed ? `${run.missed} missed ${run.missed > 1 ? 'gates' : 'gate'}, ${run.missed * 2} seconds added` : 'Every gate clean', `+${n.toLocaleString('en-US')} skittles`].filter(Boolean).join('. ');
     $('times').replaceChildren(...list.slice(0, 6).map(b => { const e = document.createElement('li'), a = document.createElement('b'), c = document.createElement('span'); a.textContent = b.name; c.textContent = clock(b.t); e.append(a, c); if (b.me) e.className = 'me'; return e; }));
     box.hidden = false; $('rerace').focus({ preventScroll: true });
   }
   const shut = () => { $('podium').hidden = true; race.clear(); onClose(); };
-  $('rerace').onclick = () => { $('podium').hidden = true; onClose(); now = { ...last.m, bold: false }; go(1); }; $('racedone').onclick = shut;
+  $('rerace').onclick = () => { $('podium').hidden = true; onClose(); now = { ...last.m, foe: last.m.foe.look ? foes(last.m)[0] : last.m.foe, bold: false }; go(1); }; $('newrival').onclick = () => { $('podium').hidden = true; race.clear(); picking = { ...last.m, bold: false, stage: 1 }; box.hidden = false; draw(); $('jobs').firstChild.focus({ preventScroll: true }); }; $('racedone').onclick = shut;
   const lostRace = () => { if (now?.kind === 'race') { go(0); flash(`You left the race. Head back to the top of ${now.to.name}`); } };
   const free = (l, s) => now?.kind === 'snack' && now.lodge.name === l.name && now.snack === s;
   function ate(l, s) { if (free(l, s)) pass(); }
@@ -99,15 +101,21 @@ export function makeMissions({ race, yetiTimes = [], all, trees, area, ski, terr
 
   function gem() { if (now?.kind !== 'gem') return; now.n++; if (now.n >= GEMS) pass(); else chip(); }
 
+  // step two of picking a race: who to race against
+  function pickRival() {
+    const m = picking; box.querySelector('h2').textContent = `Race down ${m.to.name}`; box.querySelector('p').textContent = 'Who do you want to race?'; $('nowbox').hidden = $('boldbox').hidden = true; $('jobs').hidden = false; $('deal').hidden = !!m.stage; $('deal').textContent = 'A different run';
+    $('jobs').replaceChildren(...foes(m).map(f => { const e = document.createElement('button'); e.innerHTML = '<span></span><b></b><u></u>'; e.children[0].textContent = f.icon; e.children[1].textContent = f.title; const i = document.createElement('i'); i.textContent = `${f.says}. ${clock(f.t)}`; e.children[1].append(i); e.children[2].textContent = (f.pay * (bold && !m.stage ? 2 : 1)).toLocaleString('en-US'); e.onclick = () => { picking = null; if (m.stage) { close(); now = { ...m, foe: f }; go(1); } else start({ ...m, foe: f, pay: f.pay, title: `Race ${f.the} down ${m.to.name}` }); }; return e; }));
+  }
   function draw() {
+    if (picking) return pickRival(); $('deal').textContent = 'Different missions';
     const skied = runs.filter(r => done({ key: 'run:' + r.p.name })).length; box.querySelector('h2').textContent = now ? 'Your mission' : 'Pick a mission'; box.querySelector('p').textContent = now ? '' : skied ? `Runs you have finished here: ${skied}` : 'Finish one for a big skittle payout'; $('nowbox').hidden = !now; $('jobs').hidden = $('boldbox').hidden = $('deal').hidden = !!now;
     if (now) { $('nowtitle').textContent = now.title; $('nowstep').textContent = step(now) === now.title ? '' : `Next: ${step(now)}`; $('nowpay').textContent = `${now.kind === 'race' ? 'Gold pays' : 'Pays'} ${worth(now).toLocaleString('en-US')} skittles${now.bold ? ', no arrows' : ''}`; $('showme').hidden = now.kind === 'race' && !!now.stage; $('showme').textContent = now.bold ? 'Show me the way (normal pay)' : 'Show me the way'; return; }
-    $('bold').checked = bold; $('jobs').replaceChildren(...offers.map(m => { const e = document.createElement('button'); e.innerHTML = '<span></span><b></b><u></u>'; if (m.kind === 'run') e.children[0].className = shape[m.icon] || 'orange'; else e.children[0].textContent = m.icon; e.children[1].textContent = m.title + (done(m) ? ' again' : ''); e.children[2].textContent = (m.pay * (bold ? 2 : 1)).toLocaleString('en-US'); e.onclick = () => start(m); return e; }));
+    $('bold').checked = bold; $('jobs').replaceChildren(...offers.map(m => { const e = document.createElement('button'); e.innerHTML = '<span></span><b></b><u></u>'; if (m.kind === 'run') e.children[0].className = shape[m.icon] || 'orange'; else e.children[0].textContent = m.icon; e.children[1].textContent = m.title + (done(m) ? ' again' : ''); e.children[2].textContent = (m.kind === 'race' ? 'up to ' : '') + (m.pay * (bold ? 2 : 1)).toLocaleString('en-US'); e.onclick = () => { if (m.kind !== 'race') return start(m); picking = m; draw(); box.firstElementChild.scrollTop = 0; $('jobs').firstChild.focus({ preventScroll: true }); }; return e; }));
   }
   function open() { onOpen(); if (!now && !offers.length) deal(); box.hidden = false; draw(); ($('jobs').firstChild && !now ? $('jobs').firstChild : $('boardclose')).focus({ preventScroll: true }); }
-  function close() { if (!$('podium').hidden) return shut(); box.hidden = true; onClose(); }
-  $('mission').onclick = open; $('boardclose').onclick = close; $('deal').onclick = () => { deal(); draw(); }; $('bold').onchange = () => { bold = $('bold').checked; draw(); };
+  function close() { if (!$('podium').hidden) return shut(); picking = null; box.hidden = true; onClose(); }
+  $('mission').onclick = open; $('boardclose').onclick = close; $('deal').onclick = () => { if (picking) { const k = picking.key; picking = find(courses(), MAKE.race, [k]) || MAKE.race(any(courses())); } else deal(); draw(); }; $('bold').onchange = () => { bold = $('bold').checked; draw(); };
   $('showme').onclick = () => { now.bold = false; close(); lead(); }; $('giveup').onclick = () => { end(); deal(); draw(); };
   chip();
-  return { finished, podium, lostRace, courses, times, rival, restart() { if (now?.kind !== 'race' || !now.stage) return false; go(1); return true; }, open, close, update, free, ate, five, gem, cancel: () => { end(); $('banner').hidden = true; }, helped() { if (now) now.bold = false; }, get now() { return now; }, get shown() { return !box.hidden || !$('podium').hidden; }, get offers() { return offers; }, start, deal, runs, MAKE, links: () => linked ||= links(), placeOf };
+  return { finished, podium, lostRace, courses, times, foes, restart() { if (now?.kind !== 'race' || !now.stage) return false; go(1); return true; }, open, close, update, free, ate, five, gem, cancel: () => { end(); $('banner').hidden = true; }, helped() { if (now) now.bold = false; }, get now() { return now; }, get shown() { return !box.hidden || !$('podium').hidden; }, get offers() { return offers; }, start, deal, runs, MAKE, links: () => linked ||= links(), placeOf };
 }

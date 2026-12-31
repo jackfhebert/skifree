@@ -1,12 +1,12 @@
-// Ski races: gates down a real run, a clock, medals, and someone to chase. First that is a yeti, then whoever in the family holds the record.
+// Ski races: gates down a real run, a clock, medals, and someone to chase. An animal, or whoever in the family holds the record.
 import * as THREE from 'three';
 import { litMaterial } from './common.js';
 import { merge, T } from './built.js';
-import { detailMaterial, yetiParts } from './models.js';
+import { makeRacer } from './animals.js';
 import { makeFigure } from './rider.js';
 
 const GAP = 30, SIDE = 4.5, WIDE = 7.5, LONG = 900, MISS = 2, TICK = .25;
-export const MEDALS = [['🥇', 'Gold medal!', 1, 1000], ['🥈', 'Silver medal!', 1.15, 600], ['🥉', 'Bronze medal!', 1.35, 400], ['🏁', 'You made it down!', Infinity, 200]];
+export const MEDALS = [['🥇', 'Gold medal!', 1, 1], ['🥈', 'Silver medal!', 1.15, .6], ['🥉', 'Bronze medal!', 1.35, .4], ['🏁', 'You made it down!', Infinity, .2]];
 export const clock = t => `${Math.floor(t / 60)}:${(t % 60 < 10 ? '0' : '') + (Math.floor(t * 10) % 600 / 10).toFixed(1)}`;
 
 // Gates swing left and right of the run's own line, stay clear of trees, and stop where the run goes flat.
@@ -35,18 +35,18 @@ export function makeRace({ scene, cam, ski, terrain, trees, strays, rider, chime
   const arch = (g, w, text, check) => { const a = new THREE.Group(), yaw = Math.atan2(-g.tx, -g.tz), y = H(g.x, g.z), parts = []; for (const s of [-1, 1]) { const x = s * w / 2, low = H(g.x + Math.cos(yaw) * x, g.z - Math.sin(yaw) * x) - y - .6; parts.push([new THREE.CylinderGeometry(.13, .16, 5.7 - low, 10), 0xd6246e, T(x, (5.7 + low) / 2, 0)]); } a.add(new THREE.Mesh(merge(parts), mat)); const m = new THREE.MeshBasicMaterial({ map: sign(text, check) }), f = new THREE.PlaneGeometry(w, w * .14); for (const r of [0, Math.PI]) { const q = new THREE.Mesh(f, m); q.position.set(0, 5, r ? -.03 : .03); q.rotation.y = r; a.add(q); } a.position.set(g.x, y, g.z); a.rotation.y = yaw; return a; };
   const arrow = new THREE.Mesh(new THREE.ConeGeometry(.75, 1.5, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0xffc72c })); scene.add(arrow); arrow.visible = false;
   // the one to chase
-  const yeti = new THREE.Group(); { const p = yetiParts(false), m = detailMaterial(); yeti.add(new THREE.Mesh(p.body, m)); yeti.arms = [-1, 1].map(s => { const a = new THREE.Mesh(p.arm, m); a.position.set(s * .7, 1.95, 0); yeti.add(a); return a; }); for (const s of [-1, 1]) yeti.add(new THREE.Mesh(new THREE.BoxGeometry(.24, .07, 3.6).translate(s * .38, .05, -.2), new THREE.MeshBasicMaterial({ color: 0xd6246e }))); }
-  let fig = null; const ghost = new THREE.Group(), tag = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, transparent: true })); ghost.visible = false; ghost.rotation.order = 'YXZ'; ghost.add(yeti, tag); scene.add(ghost);
+  const cast = {}; let beast = null;
+  let fig = null; const ghost = new THREE.Group(), tag = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, transparent: true })); ghost.visible = false; ghost.rotation.order = 'YXZ'; ghost.add(tag); scene.add(ghost);
   function dress() {
-    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const d = cv.getContext('2d'); d.font = '900 44px Overpass, sans-serif'; d.textAlign = 'center'; d.textBaseline = 'middle'; d.lineWidth = 9; d.strokeStyle = '#12365c'; d.fillStyle = '#fff'; d.strokeText(rival.name, 128, 35, 244); d.fillText(rival.name, 128, 35, 244); tag.material.map?.dispose(); tag.material.map = new THREE.CanvasTexture(cv); tag.material.map.colorSpace = THREE.SRGBColorSpace; tag.material.needsUpdate = true; tag.scale.set(3, .75, 1); tag.position.y = rival.look ? 2.6 : 3;
-    yeti.visible = !rival.look; yeti.scale.setScalar(.72); if (rival.look) { if (!fig) { fig = makeFigure(); ghost.add(fig.body); } fig.dress(rival.look); fig.rest(); fig.upper.rotation.x = -.45; fig.solve(); } if (fig) fig.body.visible = !!rival.look;
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const d = cv.getContext('2d'); d.font = '900 44px Overpass, sans-serif'; d.textAlign = 'center'; d.textBaseline = 'middle'; d.lineWidth = 9; d.strokeStyle = '#12365c'; d.fillStyle = '#fff'; d.strokeText(rival.name, 128, 35, 244); d.fillText(rival.name, 128, 35, 244); tag.material.map?.dispose(); tag.material.map = new THREE.CanvasTexture(cv); tag.material.map.colorSpace = THREE.SRGBColorSpace; tag.material.needsUpdate = true; tag.scale.set(3, .75, 1); if (beast) beast.group.visible = false; beast = rival.look ? null : cast[rival.id] ||= makeRacer(rival.id); if (beast) { if (!beast.group.parent) ghost.add(beast.group); beast.group.visible = true; } tag.position.y = beast ? beast.tag : 2.6;
+    if (rival.look) { if (!fig) { fig = makeFigure(); ghost.add(fig.body); } fig.dress(rival.look); fig.rest(); fig.upper.rotation.x = -.45; fig.solve(); } if (fig) fig.body.visible = !!rival.look;
   }
   function chase(dt) {
-    const P = rival.path, k = t / TICK, a = Math.min(P.length - 1, Math.floor(k)), b = Math.min(P.length - 1, a + 1), u = Math.min(1, k - a); let x = (P[a][0] + (P[b][0] - P[a][0]) * u) / 10, z = (P[a][1] + (P[b][1] - P[a][1]) * u) / 10; const dx = P[b][0] - P[a][0], dz = P[b][1] - P[a][1];
-    { const o = 1.4 + 1.4 * Math.max(0, 1 - t / 4); x += Math.cos(ghost.rotation.y) * o; z -= Math.sin(ghost.rotation.y) * o; }   // beside your line, not on it
-    const far = Math.hypot(x - S.x, z - S.z), near = Math.hypot(x - cam.position.x, z - cam.position.z); ghost.visible = far < 260 && far > .9 && near > (rival.look ? 2.5 : 4.5); if (a === b) return void yeti.arms.forEach((m, j) => m.rotation.set(0, 0, (j ? 1 : -1) * (2.4 + Math.sin(performance.now() / 120) * .3)));
+    const P = rival.path, k = t / (rival.k || 1) / TICK, a = Math.min(P.length - 1, Math.floor(k)), b = Math.min(P.length - 1, a + 1), u = Math.min(1, k - a); let x = (P[a][0] + (P[b][0] - P[a][0]) * u) / 10, z = (P[a][1] + (P[b][1] - P[a][1]) * u) / 10; const dx = P[b][0] - P[a][0], dz = P[b][1] - P[a][1];
+    { const o = 1.4 + (cam.aspect < 1 ? .4 : 1.4) * Math.max(0, 1 - t / 4); x += Math.cos(ghost.rotation.y) * o; z -= Math.sin(ghost.rotation.y) * o; }   // beside your line, not on it
+    const far = Math.hypot(x - S.x, z - S.z), near = Math.hypot(x - cam.position.x, z - cam.position.z); ghost.visible = far < 260 && far > .9 && near > (beast ? beast.near : 2.5); const now = performance.now() / 1000; if (a === b) return void beast?.move(now, true);
     const y = H(x, z), side = !t || Math.hypot(dx, dz) < 1; if (!side) { let turn = Math.atan2(-dx, -dz) - ghost.rotation.y; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); ghost.rotation.y += turn * Math.min(1, dt * 6); ghost.rotation.z = Math.max(-.35, Math.min(.35, turn * 1.2)); const l = Math.hypot(dx, dz); ghost.rotation.x = Math.atan((H(x + dx / l, z + dz / l) - H(x - dx / l, z - dz / l)) / 2); }
-    ghost.position.set(x, y, z); const w = performance.now() / 260; yeti.arms.forEach((m, j) => m.rotation.set(.3 + Math.sin(w + j * 2) * .3, 0, (j ? 1 : -1) * (.9 + Math.sin(w * 1.3 + j) * .25)));
+    ghost.position.set(x, y, z); beast?.move(now);
   }
   function build(course) {
     c = course; for (const m of [...group.children]) { group.remove(m); m.traverse(q => { if (q.geometry && q.geometry !== RED && q.geometry !== BLUE) q.geometry.dispose(); if (q.material?.map) { q.material.map.dispose(); q.material.dispose(); } }); }
@@ -62,7 +62,7 @@ export function makeRace({ scene, cam, ski, terrain, trees, strays, rider, chime
   function stop() { on = S.racing = false; coast = 0; hud.hidden = big.hidden = true; ghost.visible = arrow.visible = false; document.body.classList.remove('racing'); }
   const clear = () => { stop(); group.visible = false; };
   const show = () => { $('racetime').textContent = clock(t + missed * MISS); $('racegates').textContent = `Gate ${Math.min(i + 1, c.gates.length)} of ${c.gates.length}`; };
-  function mark() { const now = t + missed * MISS; splits.push(+now.toFixed(2)); if (!rival) return; const d = now - rival.s[splits.length - 1], e = $('racegap'); e.textContent = `${Math.abs(d).toFixed(1)} ${d <= 0 ? 'ahead of' : 'behind'} ${rival.name.replace('Your best', 'your best')}`; e.className = d <= 0 ? 'good' : 'bad'; gapT = 2.4; }
+  function mark() { const now = t + missed * MISS; splits.push(+now.toFixed(2)); if (!rival) return; const d = now - rival.s[splits.length - 1], e = $('racegap'); e.textContent = `${Math.abs(d).toFixed(1)} ${d <= 0 ? 'ahead of' : 'behind'} ${rival.the}`; e.className = d <= 0 ? 'good' : 'bad'; gapT = 2.4; }
   function update(dt) {
     if (!on) { if (coast > 0) { t += dt; if (rival) chase(dt); if ((coast -= dt) <= 0) { ghost.visible = false; hud.hidden = true; document.body.classList.remove('racing'); onDone.show(); } } return; }
     if (wait > 0) { wait -= dt; const n = Math.ceil(wait); if (n < beat && n <= 3) { beat = n; big.hidden = false; big.textContent = n > 0 ? n : 'Go!'; big.style.animation = 'none'; void big.offsetWidth; big.style.animation = ''; chime.note(n > 0 ? 2 : 9, 0, .12); } if (wait <= 0) { S.hold = false; S.vx = -Math.sin(S.h) * 3.5; S.vz = -Math.cos(S.h) * 3.5; setTimeout(() => { if (beat === 0) big.hidden = true; }, 800); path.push([Math.round(S.x * 10), Math.round(S.z * 10)]); } aim(); return; }
