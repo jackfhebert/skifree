@@ -21,7 +21,10 @@ async function start() {
   const map = await (await fetch(DATA + 'map.json')).json(), img = {}; let done = 0; const names = Object.keys(FILES);
   await Promise.all(names.map(async k => { img[k] = await loadPixels(DATA + FILES[k]); say('Loading the mountain', ++done / names.length * .6); }));
   setSun(map.sun);
-  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
+  // a small copy of the sun map, so the skier darkens in the shade
+  const SN = 1024, sunMap = new Uint8Array(SN * SN), sw = img.shade.width; for (let j = 0; j < SN; j++) for (let i = 0; i < SN; i++) sunMap[j * SN + i] = img.shade.data[(Math.floor((j + .5) * sw / SN) * sw + Math.floor((i + .5) * sw / SN)) * 4];
+  const sunAt = (x, z) => { const c = map.coreSize, i = Math.floor((x / c + .5) * SN), j = Math.floor((z / c + .5) * SN); return i < 0 || j < 0 || i >= SN || j >= SN ? 1 : sunMap[j * SN + i] / 255; };
+  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, stencil: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .60;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(58, 1, .6, 140000); cam.rotation.order = 'YXZ';
   say('Shaping the snow', .65); await pause();
@@ -30,7 +33,7 @@ async function start() {
   const trees = buildTrees(map, img, terrain, EDGE); scene.add(trees.group);
   say('Starting the lifts', .92); await pause();
   const lifts = buildLifts(map, terrain), runs = buildRuns(map, terrain); scene.add(lifts.group, buildBuildings(map, terrain), runs, buildRope(map, terrain));
-  const ski = makeSkier({ map, terrain, trees, lifts: lifts.lifts, home: mountain.home }), S = ski.s, rider = makeRider(terrain); scene.add(...rider.objects);
+  const ski = makeSkier({ map, terrain, trees, lifts: lifts.lifts, home: mountain.home }), S = ski.s, rider = makeRider(terrain, sunAt); scene.add(...rider.objects);
   const yetis = buildYetis(map, terrain, trees, ski.inside), marks = buildLandmarks(map, terrain), found = new Set(); let tossed = 0; scene.add(yetis.group, marks.group);
   let mode = 'ski';
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: U,
@@ -165,7 +168,7 @@ async function start() {
   function frame(now) {
     const raw = (now - last) / 1000, dt = Math.max(0, Math.min(raw, .1)); last = now; clock += dt; U.time.value = clock;
     if (S.tosses !== tossed) { tossed = S.tosses; yetis.toss(...S.toss); } yetis.update(dt, cam.position, S);
-    lifts.tick(dt); const T = touch.held; if (mode === 'fly' && (touch.pad.x || touch.pad.y || T.has('up') || T.has('down')) && (tween || ride)) { tween = ride = null; mark(); }
+    lifts.tick(dt, cam.position); const T = touch.held; if (mode === 'fly' && (touch.pad.x || touch.pad.y || T.has('up') || T.has('down')) && (tween || ride)) { tween = ride = null; mark(); }
     if (mode === 'ski') {
       ski.step(dt, { steer: Math.max(-1, Math.min(1, has('KeyA', 'ArrowLeft') - has('KeyD', 'ArrowRight') - touch.pad.x)), go: has('KeyW', 'ArrowUp') || +touch.held.has('go'), brake: has('KeyS', 'ArrowDown') || +touch.held.has('brake'), hop }); hop = false; skiCamera(dt); hud(dt); yaw.y = cam.rotation.y; yaw.p = cam.rotation.x;
     } else if (tween) {

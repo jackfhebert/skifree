@@ -1,6 +1,7 @@
 // Lifts with moving chairs, buildings, run lines.
 import * as THREE from 'three';
 import { litMaterial } from './common.js';
+import { detailMaterial, chairParts, cabinParts, rough } from './models.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export function merge(parts) {
@@ -12,7 +13,7 @@ export const T = (x, y, z, ry = 0) => new THREE.Matrix4().makeRotationY(ry).setP
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
 export function buildLifts(map, terrain) {
-  const group = new THREE.Group(), lifts = [], mat = litMaterial(.9), wire = new THREE.LineBasicMaterial({ color: 0x20242a }), statics = [];
+  const group = new THREE.Group(), lifts = [], mat = litMaterial(.9), fine = detailMaterial(), kinds = new Map(), wire = new THREE.LineBasicMaterial({ color: 0x20242a }), statics = [];
   for (const L of map.lifts) {
     const P = L.pts.map(([x, z]) => V(x, terrain.height(x, z), z));
     if (L.kind === 'magic_carpet') { const a = P[0], b = P[P.length - 1], m = new THREE.Matrix4().lookAt(a, b, V(0, 1, 0)).setPosition(a.clone().lerp(b, .5).setY((a.y + b.y) / 2 + .5)); statics.push([box(1.4, .5, a.distanceTo(b)), 0x2a2d33, m]); lifts.push({ ...L, base: a, top: b }); continue; }
@@ -31,18 +32,18 @@ export function buildLifts(map, terrain) {
       else { const l = fast ? 15 : 7; statics.push([box(gauge * 2 + 2.4, 2.4, l), fast ? 0x2f4a66 : 0x4b5057, T(t.x, t.y + .9, t.z, ry)], [box(1.2, 5, 1.6), 0x5a5f66, T(t.x, t.y - 2.6, t.z, ry)], [box(3.4, 3, 3.4), 0x6d3f2c, T(t.x + side.x * 7.5, t.y - 3.6, t.z + side.z * 7.5, ry)]); }
     });
     const w = L.seats * .56, chair = cabin ? merge([[box(.1, 1.2, .1), 0x3a3f46, T(0, -.6, 0)], [box(2, .14, 2.3), 0xb32a2a, T(0, -1.25, 0)], [box(2, .14, 2.3), 0x3a3f46, T(0, -3.75, 0)], ...[1, -1].flatMap(i => [[box(.06, 1, 2.3), 0xb32a2a, T(i * .97, -3.25, 0)], [box(2, 1, .06), 0xb32a2a, T(0, -3.25, i * 1.12)], [box(.08, 2.45, .08), 0x1d2a36, T(i * .95, -2.5, 1.1)], [box(.08, 2.45, .08), 0x1d2a36, T(i * .95, -2.5, -1.1)]])]) : merge([[box(.07, 2.3, .07), 0x3a3f46, T(0, -1.2, 0)], [box(w, .1, .55), 0x23262b, T(0, -2.75, .1)], [box(w, .6, .08), 0x23262b, T(0, -2.4, -.2)], [box(w, .06, .06), 0x3a3f46, T(0, -2.05, -.2)], [box(.06, .75, .06), 0x3a3f46, T(-w / 2, -2.4, -.2)], [box(.06, .75, .06), 0x3a3f46, T(w / 2, -2.4, -.2)]]);
-    const gap = fast ? 32 : 19, count = Math.floor(2 * total / gap), inst = new THREE.InstancedMesh(chair, mat, count); inst.frustumCulled = false; group.add(inst);
+    const gap = fast ? 32 : 19, count = Math.floor(2 * total / gap), inst = new THREE.InstancedMesh(chair, mat, count); inst.frustumCulled = false; group.add(inst); const kind = cabin ? 'cabin' : L.seats, CLOSE = 12; if (!kinds.has(kind)) kinds.set(kind, rough(.7, () => cabin ? cabinParts() : chairParts(L.seats))); const near = new THREE.InstancedMesh(kinds.get(kind), fine, CLOSE), none = new THREE.Matrix4().makeScale(0, 0, 0); near.frustumCulled = false; near.count = 0; group.add(near);
     const pos = (s, out) => { let a = 0, b = dist.length - 1; while (b - a > 1) { const m = (a + b) >> 1; dist[m] <= s ? a = m : b = m; } return out.copy(path[a]).lerp(path[b], (s - dist[a]) / (dist[b] - dist[a])); };
     const q = V(), m4 = new THREE.Matrix4(), rot = (d, back) => new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.atan2(d.x, d.z) + back), turned = legs ? (s, dn) => rot(dirAt(s), dn ? Math.PI : 0) : (u => (s, dn) => u[+dn])([rot(dir, 0), rot(dir, Math.PI)]), one = V(1, 1, 1), speed = fast ? 5 : 2.4;
     const it = { ...L, base: P[0], top: P[P.length - 1], total, speed, dir, dir0: legs ? legs[0] : dir, dirAt, fast,
       [cabin && !L.ride ? 'cabin' : 'seat'](s, out) { pos(Math.min(Math.max(s, 0), total), out); out.addScaledVector(sideAt(s), gauge); out.y -= cabin ? 2.6 : 1.75; return out; },
       phase: 0, boost: 1, spacing: 2 * total / count, clearances: tops.filter((_, i) => !station(i)),
-      tick(dt) { this.phase = (this.phase + dt * speed * this.boost) % (2 * total); for (let i = 0; i < count; i++) { let s = (i * 2 * total / count + this.phase) % (2 * total); const dn = s > total; if (dn) s = 2 * total - s; pos(s, q); q.addScaledVector(sideAt(s), dn ? -gauge : gauge); inst.setMatrixAt(i, m4.compose(q, turned(s, dn), one)); } inst.instanceMatrix.needsUpdate = true; } };
+      tick(dt, eye) { let c = 0; this.phase = (this.phase + dt * speed * this.boost) % (2 * total); for (let i = 0; i < count; i++) { let s = (i * 2 * total / count + this.phase) % (2 * total); const dn = s > total; if (dn) s = 2 * total - s; pos(s, q); q.addScaledVector(sideAt(s), dn ? -gauge : gauge); m4.compose(q, turned(s, dn), one); if (eye && c < CLOSE && q.distanceToSquared(eye) < 3600) { near.setMatrixAt(c++, m4); inst.setMatrixAt(i, none); } else inst.setMatrixAt(i, m4); } inst.instanceMatrix.needsUpdate = true; near.count = c; near.visible = c > 0; near.instanceMatrix.needsUpdate = true; } };
     if (L.mid) it.stop = { name: L.name + ' mid station', at: midS, base: it.base, top: P[L.mid], dir: legs[0], fast, stop: true };   // where you can get off partway up
     lifts.push(it);
   }
   group.add(new THREE.Mesh(merge(statics), mat));
-  return { group, lifts, tick: dt => lifts.forEach(l => l.tick?.(dt)) };
+  return { group, lifts, tick: (dt, eye) => lifts.forEach(l => l.tick?.(dt, eye)) };
 }
 
 export function buildBuildings(map, terrain) {

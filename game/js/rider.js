@@ -1,24 +1,23 @@
 // The skier you see: body, poses, tumbling, tracks and flying snow.
 import * as THREE from 'three';
 import { litMaterial, U, GLSL } from './common.js';
+import { detailMaterial, skierParts, rough } from './models.js';
 import { merge, T } from './built.js';
 
 export const JACKETS = ['#e4572e', '#1fa3dc', '#f2b705', '#7a3fc4', '#2fa84f', '#e83f8e'];
-const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cap = (r, l) => new THREE.CapsuleGeometry(r, l, 4, 10), ball = r => new THREE.SphereGeometry(r, 14, 10);
-const lean = (x, y, z, rx = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, 0, rz)).setPosition(x, y, z);
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
-export function makeRider(terrain) {
-  const mat = litMaterial(0), group = new THREE.Group(), body = new THREE.Group(), upper = new THREE.Group(), legs = [], arms = []; group.add(body);
-  for (const s of [-1, 1]) {
-    const leg = new THREE.Group(); leg.position.set(s * .15, 0, 0); body.add(leg);
-    leg.add(new THREE.Mesh(merge([[box(.1, .025, 1.55), 0xf4f4f0, T(0, .04, -.08)], [box(.1, .03, .28), 0xe8442e, lean(0, .10, -.96, -.55)], [box(.104, .028, .3), 0x1b1f27, T(0, .042, .3)], [box(.14, .24, .3), 0x23272f, T(0, .18, 0)], [cap(.085, .3), 0x2b3346, lean(0, .45, -.05, .28)], [cap(.1, .28), 0x2b3346, lean(0, .74, -.04, -.32)]]), mat)); legs.push(leg);
-  }
-  upper.position.y = .88; body.add(upper);
-  const head = merge([[ball(.145), 0x20242c, T(0, .74, -.06)], [box(.25, .1, .1), 0xffb52e, T(0, .74, -.165)], [ball(.1), 0xf0c3a0, T(0, .665, -.10)]]); upper.add(new THREE.Mesh(head, mat));
-  const coat = new THREE.Mesh(merge([[cap(.19, .32), 0xffffff, lean(0, .3, -.03, -.18)], [box(.26, .36, .13), 0x2a2f3a, lean(0, .33, .19, -.18)]]), mat); upper.add(coat);
-  for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * .24, .5, -.06); a.add(new THREE.Mesh(merge([[cap(.065, .24), 0xffffff, lean(s * .03, -.15, -.03, .3, s * .2)], [cap(.055, .2), 0xffffff, lean(s * .07, -.31, -.18, 1.15)], [ball(.07), 0x1b1f27, T(s * .08, -.35, -.32)], [box(.02, 1.05, .02), 0xb9c0c8, lean(s * .1, -.62, .02, -.75)]]), mat)); upper.add(a); arms.push(a); }
-  const painted = [coat, ...arms.map(a => a.children[0])].map(m => [m.geometry.attributes.color, [...m.geometry.attributes.color.array]]);
-  function jacket(hex) { const c = new THREE.Color(hex); for (const [at, o] of painted) { for (let i = 0; i < at.count; i++) if (o[i * 3] > .99 && o[i * 3 + 1] > .99) at.setXYZ(i, c.r, c.g, c.b); at.needsUpdate = true; } }
+export function makeRider(terrain, sunAt = () => 1) {
+  const sunK = { value: 1 }, mat = detailMaterial({ sunK }), group = new THREE.Group(), body = new THREE.Group(), upper = new THREE.Group(), legs = [], arms = [], M3 = skierParts(); group.add(body);
+  for (const k of [0, 1]) { const leg = new THREE.Group(); leg.position.set(k ? .15 : -.15, 0, 0); leg.add(new THREE.Mesh(M3.legs[k], mat)); body.add(leg); legs.push(leg); }
+  upper.position.y = .88; const coat = new THREE.Mesh(M3.coat, mat); upper.add(new THREE.Mesh(M3.head, mat), coat); body.add(upper);
+  for (const k of [0, 1]) { const a = new THREE.Group(); a.position.set(k ? .24 : -.24, .5, -.06); a.add(new THREE.Mesh(M3.arms[k], mat)); upper.add(a); arms.push(a); }
+  const painted = [coat, ...arms.map(a => a.children[0])].map(m => [m.geometry.attributes.color, m.geometry.attributes.color.array.slice()]);
+  function jacket(hex) { const c = new THREE.Color(hex); for (const [at, o] of painted) { for (let i = 0; i < at.count; i++) { const r = o[i * 3], g = o[i * 3 + 1], b = o[i * 3 + 2]; if (r > .99 && b > .99 && (g > .99 || g < .01)) { const k = g > .99 ? 1 : .42; at.setXYZ(i, c.r * k, c.g * k, c.b * k); } } at.needsUpdate = true; } }
+  // the skier's own shadow: the same shape laid along the sun onto the snow
+  const lay = { p: { value: new THREE.Vector3() }, n: { value: new THREE.Vector3(0, 1, 0) }, a: { value: .5 } }, shade = new THREE.ShaderMaterial({ uniforms: { sunDir: U.sunDir, ...lay }, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+    vertexShader: 'uniform vec3 sunDir,p,n; void main(){ vec3 w=(modelMatrix*vec4(position,1.)).xyz; w-=sunDir*max(0.,dot(w-p,n))/max(.2,dot(sunDir,n)); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }', fragmentShader: 'uniform float a; void main(){ gl_FragColor=vec4(.17,.27,.45,a); }' });
+  const solid = []; group.traverse(m => { if (m.isMesh) solid.push(m); }); const low = rough(.45, skierParts), lows = [...low.legs, low.head, low.coat, ...low.arms], casts = solid.map((m, i) => { const s = new THREE.Mesh(lows[i], shade); s.frustumCulled = false; m.add(s); return s; });
 
   const blob = new THREE.Mesh(new THREE.CircleGeometry(.75, 20).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, uniforms: { a: { value: .5 } }, vertexShader: 'varying vec2 u; void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u; uniform float a; void main(){gl_FragColor=vec4(.12,.2,.36,a*smoothstep(1.,.1,length(u)));}' }));
 
@@ -59,7 +58,7 @@ export function makeRider(terrain) {
     }
     if (s.mode === 'crash' && last !== 'crash') for (let i = 0; i < 90; i++) puff(s.x, s.y + .3, s.z, s.vx * .4, 1.5, s.vz * .4, 6);
     if (s.mode !== 'ski' || s.safe <= 0) last = s.mode;
-    blob.visible = s.mode !== 'lift'; blob.position.set(s.x, gnd + .06, s.z); blob.quaternion.setFromUnitVectors(up, new THREE.Vector3(-s.g[0], 1, -s.g[1]).normalize()); blob.scale.setScalar(1 + Math.min(2, (s.y - gnd) * .12)); blob.material.uniforms.a.value = .5 / (1 + (s.y - gnd) * .25);
+    blob.visible = s.mode !== 'lift'; blob.position.set(s.x, gnd + .06, s.z); blob.quaternion.setFromUnitVectors(up, new THREE.Vector3(-s.g[0], 1, -s.g[1]).normalize()); blob.scale.setScalar(1 + Math.min(2, (s.y - gnd) * .12)); sunK.value += (sunAt(s.x, s.z) - sunK.value) * Math.min(1, dt * 5); lay.p.value.set(s.x, gnd + .05, s.z); lay.n.value.set(-s.g[0], 1, -s.g[1]).normalize(); const high = s.y - gnd; lay.a.value = .62 * sunK.value * Math.max(0, 1 - high / 14); casts.forEach(c => c.visible = lay.a.value > .02); blob.material.uniforms.a.value = .3 / (1 + (s.y - gnd) * .25);
     track(s);
     if (s.grounded && s.mode !== 'lift') { owe += dt * Math.min(170, s.mode === 'crash' ? v * 14 : s.slip * 26 + s.brake * v * 9 + (v > 12 ? v * 1.2 : 0)); while (owe > 1) { owe--; puff(s.x, s.y, s.z, s.vx * .55, .7 + s.slip * .22, s.vz * .55, 1 + s.slip * .3); } }
     for (let i = 0; i < P; i++) if (pl[i] > 0) { pl[i] = Math.max(0, pl[i] - dt * 1.5); pv[i * 3 + 1] -= 5 * dt; for (let k = 0; k < 3; k++) pp[i * 3 + k] += pv[i * 3 + k] * dt; }
