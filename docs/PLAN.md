@@ -118,3 +118,5 @@ steep real terrain being hard for kids (add steering help on steep runs).
   - Crystal: from search results for crystalmountainresort.com/things-to-do/dining and
     reviews. The page itself could not be read, so check these. The cocoa, sandwich and
     cookie at Mountain Commons are guesses at its "coffee and quick items".
+
+**Speed and riders:** distant forests are drawn in 600 m blocks and distant mountains with fewer triangles; the game lowers its own sharpness when frames take over 20 ms. Players can be a boy or a girl (short hair or braids).
