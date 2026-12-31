@@ -32,7 +32,7 @@ export function makeTurns(s, slopeAt, nearTree, bumpsAt) {
     else { c.still += dt; const back = Math.abs(phi - c.e) > .16; if (!c.done && (back || c.still > .4)) finish(c, v); if (back) { const n = open(c.e, c.he, v); n.dir = -c.dir; n.e = phi; n.he = h; cur = n; } }
     // nudge the straight-liners
     straight = Math.abs(phi) < .3 && v > 9 && deg > 12 ? straight + dt : Math.max(0, straight - dt * 2); hinted -= dt;
-    if (straight > 3.5 && hinted <= 0) { hinted = 14; straight = 0; s.msg = { text: 'No turns, no skittles!', kind: 'note', id: (s.msg?.id || 0) + 1 }; }
+    if (s.racing) straight = 0; if (straight > 3.5 && hinted <= 0) { hinted = 14; straight = 0; s.msg = { text: 'No turns, no skittles!', kind: 'note', id: (s.msg?.id || 0) + 1 }; }
   }
   return { update, reset };
 }

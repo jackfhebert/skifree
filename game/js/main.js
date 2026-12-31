@@ -17,6 +17,7 @@ import { makeRider, buildRope } from './rider.js';
 import { makePlayers } from './players.js';
 import { makeMissions } from './missions.js';
 import { makeGems, makeChime } from './gems.js';
+import { makeRace } from './race.js';
 
 const $ = id => document.getElementById(id), EDGE = 3900, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const FILES = { core: 'core_h.png', mid: 'mid_h.png', far: 'far_h.png', shade: 'core_shade.webp', mask: 'core_mask.webp', bump: 'core_bump.webp', midTex: 'mid_tex.webp', trees: 'trees.png' };
@@ -25,7 +26,7 @@ const pause = () => new Promise(r => setTimeout(r));
 async function start() {
   const players = makePlayers(); await players.ready(); const id = await choose(players), mountain = MOUNTAINS[id], DATA = `data/${mountain.data}/`; document.title = `${mountain.name} | Skittle Summit`; document.querySelectorAll('#loading h1, header h1').forEach(e => e.textContent = mountain.name);
   const say = (t, f) => { $('status').textContent = t; $('bar').firstChild.style.width = f * 100 + '%'; };
-  const map = await (await fetch(DATA + 'map.json')).json(), img = {}; let done = 0; const names = Object.keys(FILES);
+  const map = await (await fetch(DATA + 'map.json')).json(), races = await fetch(`data/races/${id}.json`).then(r => r.json()).catch(() => []), img = {}; let done = 0; const names = Object.keys(FILES);
   await Promise.all(names.map(async k => { img[k] = await loadPixels(DATA + FILES[k]); say('Loading the mountain', ++done / names.length * .6); }));
   setSun(map.sun);
   // a small copy of the sun map, so the skier darkens in the shade
@@ -121,7 +122,7 @@ async function start() {
   $('mode').onclick = () => { setMode(mode === 'ski' ? 'fly' : 'ski'); cv.focus(); }; const who = () => { if (isTouch()) menu(false); players.open(() => { keys.clear(); touch.clear(); hop = false; cv.focus(); }); }; $('jacket').onclick = who;
   const hungry = () => { const m = missions.now; return m?.kind === 'snack' && snacks.nearby()?.name === m.lodge.name; };   // on a snack mission the counter comes before the lift
   const useLift = () => { if (S.mode === 'lift') return ski.unload(), snap = true; const l = S.mode === 'ski' && !hungry() && ski.nearLift(); if (l) { ski.board(l); mark(); } else if (S.mode === 'ski') { const d = snacks.nearby(); if (d) snacks.open(d); } };
-  const again = () => { ski.leaveLift(); S.home ? ski.startAt(S.home) : ski.startBase(); atTop(); rider.clearTracks(); snap = true; };
+  const again = () => { if (missions.restart()) return; ski.leaveLift(); S.home ? ski.startAt(S.home) : ski.startBase(); atTop(); rider.clearTracks(); snap = true; };
   const SHAPE = { novice: 'green', easy: 'green', intermediate: 'blue', advanced: 'black', expert: 'black two', extreme: 'black two' };
   const guide = makeGuide({ map, terrain, chairs: ski.chairs, inside: ski.inside, bases: mountain.bases, landmarks: marks.list }), visited = new Set();
   const quip = makeBag(), met = how => { if (how === 'five') { S.sprinkles += 10; award({ n: 10 }); flash(quip('five')); missions.five(); } else { flash(quip('bonk')); if (S.snack !== 'star') spill(); } };
@@ -133,9 +134,11 @@ async function start() {
     plan: p => { const r = S.mode === 'lift' ? S.ride.l : null; return guide.plan(p.lift || p, r ? r.top.x + r.dir.x * 9 : S.x, r ? r.top.z + r.dir.z * 9 : S.z, r ? r.top.y : S.y, true); } });
   const snacks = makeSnacks({ ski, lodges, jar: () => jar(), flash: t => flash(t), onClose: back, spend: n => { players.now.skittles -= n; players.save(); showJar(); }, free: (l, s) => missions.free(l, s), onEat: (l, s) => missions.ate(l, s), home() { begin(0); flash('The shuttle dropped you at the base'); } });
   const judges = makeJudges({ ski, pay: n => { S.sprinkles += n; award({ n }); }, note: k => chime.note(k), tada: () => chime.tada() });
-  const missions = makeMissions({ area: id, ski, terrain, guide, places, lodges, signs, strays: yetis.strays, gemAhead: () => gems.next(), who: () => players.now, save: players.save, flash: t => flash(t), shape: SHAPE, onClose: back, onOpen() { if (isTouch()) menu(false); if (mode !== 'ski') setMode('ski'); }, pay: n => { S.sprinkles += n; award({ n }); } });
+  const chime = makeChime(), race = makeRace({ scene, cam, ski, terrain, trees, strays: yetis.strays, rider, chime, flash: t => flash(t), onLost: () => missions.lostRace(), onStart() { snap = true; rider.clearTracks(); keys.clear(); touch.clear(); hop = false; },
+    onDone: Object.assign(run => { chime.tada(); missions.finished(run); }, { show: () => missions.podium() }) });
+  const missions = makeMissions({ race, yetiTimes: races, all: () => players.list, trees, area: id, ski, terrain, guide, places, lodges, signs, strays: yetis.strays, gemAhead: () => gems.next(), who: () => players.now, save: players.save, flash: t => flash(t), shape: SHAPE, onClose: back, onOpen() { if (isTouch()) menu(false); if (mode !== 'ski') setMode('ski'); }, pay: n => { S.sprinkles += n; award({ n }); } });
   // snow gems: a chime each, climbing as you string them together
-  const chime = makeChime(), tick = document.createElement('div'); tick.className = 'gem'; tick.hidden = true; $('hud').append(tick); let tickT = 0;
+  const tick = document.createElement('div'); tick.className = 'gem'; tick.hidden = true; $('hud').append(tick); let tickT = 0;
   const gems = makeGems({ map, terrain, trees, ski, onGem(n, combo, big) { S.sprinkles += n; bank(); chime.note(combo - 1); tick.textContent = `+${n}` + (combo > 2 ? `  ${combo} in a row` : ''); tick.classList.toggle('big', !!big); tick.hidden = false; tick.style.animation = 'none'; void tick.offsetWidth; tick.style.animation = ''; tickT = 1.1; missions.gem(); },
     onLine(n, all) { S.sprinkles += n; award({ n }); chime.tada(); flash(`All ${all} gems!`); } }); scene.add(gems.group);
   const heard = () => { $('sound').lastChild.textContent = chime.on ? 'Sound is on' : 'Sound is off'; }; heard(); $('sound').onclick = () => { chime.toggle(); heard(); cv.focus(); };
@@ -165,7 +168,7 @@ async function start() {
     if ((runT -= dt) < 0) { runT = .2; const r = S.mode === 'ski' ? ski.runAt(run) : null; if (r !== run) { run = r; $('run').hidden = !r; if (r) { $('run').lastElementChild.textContent = r.name; $('run').firstElementChild.className = SHAPE[r.diff] || 'orange'; } }
       const l = S.mode === 'ski' && !hungry() && ski.nearLift(); const food = !l && snacks.nearby(); $('prompt').hidden = !(l || food || S.mode === 'lift'); $('prompt').lastElementChild.textContent = S.mode === 'lift' ? ski.midStop() ? 'Get off at the mid station' : `Riding ${S.ride.l.name}. Skip to the top` : l ? `Ride ${l.name}` : food ? marks.list.some(m => m.house && m.name === food.name) ? `Stop in at ${food.name}` : `Get a snack at ${food.name}` : ''; }
     if (S.crashes + S.tosses !== spilled) { if (S.crashes + S.tosses > spilled) spill(); spilled = S.crashes + S.tosses; }
-    snacks.tick(dt); missions.update(dt); judges.update(dt); if ((tickT -= dt) < 0) tick.hidden = true;
+    snacks.tick(dt); race.update(dt); missions.update(dt); judges.update(dt); if ((tickT -= dt) < 0) tick.hidden = true;
     for (const m of marks.list) if (!found.has(m) && S.mode === 'ski' && Math.hypot(m.base.x - S.x, m.base.z - S.z) < 16) { found.add(m); S.sprinkles += 100; award({ n: 100 }); flash(`You found ${m.house ? '' : 'the '}${m.name}!`); }
     if (S.award && S.award.id !== awardId) { awardId = S.award.id; const twice = S.snack === 'double'; if (twice) S.sprinkles += S.award.n; award({ n: S.award.n * (twice ? 2 : 1), turn: S.award.n }); }
     if (S.msg && S.msg.id !== msgId) { msgId = S.msg.id; msgT = S.msg.kind === 'crash' ? 2.6 : 2; $('msg').textContent = S.msg.text; $('msg').className = S.msg.kind; } msgT -= dt; $('msg').hidden = msgT <= 0;
@@ -210,10 +213,10 @@ async function start() {
   let last = performance.now(), clock = 0;
   function frame(now) {
     const raw = (now - last) / 1000, dt = Math.max(0, Math.min(raw, .1)); last = now; if ((chart.shown || snacks.shown || players.shown || missions.shown) && !redo) { requestAnimationFrame(frame); return; } redo = false; clock += dt; U.time.value = clock;
-    if (S.tosses !== tossed) { tossed = S.tosses; yetis.toss(...S.toss); } yetis.update(dt, cam, S, met); gems.update(dt, cam, mode === 'ski', renderer.domElement.height);
+    if (S.tosses !== tossed) { tossed = S.tosses; yetis.toss(...S.toss); } yetis.update(dt, cam, S, met); gems.group.visible = !race.busy; if (!race.busy) gems.update(dt, cam, mode === 'ski', renderer.domElement.height);
     lifts.tick(dt, cam.position); const T = touch.held; if (mode === 'fly' && (touch.pad.x || touch.pad.y || T.has('up') || T.has('down')) && (tween || ride)) { tween = ride = null; mark(); }
     if (mode === 'ski') {
-      ski.step(dt, { steer: Math.max(-1, Math.min(1, has('KeyA', 'ArrowLeft') - has('KeyD', 'ArrowRight') - touch.pad.x)), go: has('KeyW', 'ArrowUp') || +touch.held.has('go'), brake: has('KeyS', 'ArrowDown') || +touch.held.has('brake'), hop }); hop = false; skiCamera(dt); hud(dt); yaw.y = cam.rotation.y; yaw.p = cam.rotation.x;
+      ski.step(dt, race.locked ? { steer: 0, go: 0, brake: 0, hop: false } : { steer: Math.max(-1, Math.min(1, has('KeyA', 'ArrowLeft') - has('KeyD', 'ArrowRight') - touch.pad.x)), go: has('KeyW', 'ArrowUp') || +touch.held.has('go'), brake: has('KeyS', 'ArrowDown') || +touch.held.has('brake'), hop }); hop = false; skiCamera(dt); hud(dt); yaw.y = cam.rotation.y; yaw.p = cam.rotation.x;
     } else if (tween) {
       tween.t = Math.min(1, tween.t + dt / 2.6); const k = tween.t ** 2 * (3 - 2 * tween.t); cam.position.lerpVectors(tween.a, tween.b, k); cam.position.y += Math.sin(Math.PI * k) * tween.lift;
       yaw.y = tween.y0 + tween.dy * k; yaw.p = tween.p0 + tween.dp * k; if (tween.t === 1) tween = null;
@@ -233,6 +236,6 @@ async function start() {
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame); say('Ready', 1); $('loading').classList.add('done'); setHide(false); touch.start();
-  window.lookTest = { judges, pace, sharp: () => [ratio, LOD.k], gems, chime, missions, players, rider, guide, chart, snacks, lodges, places, yetis, marks, signs, touch, skiCamera, ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
+  window.lookTest = { race, judges, pace, sharp: () => [ratio, LOD.k], gems, chime, missions, players, rider, guide, chart, snacks, lodges, places, yetis, marks, signs, touch, skiCamera, ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
 }
 start().catch(e => { console.error(e); $('status').textContent = 'The mountain could not load: ' + e.message; });

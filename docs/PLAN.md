@@ -131,3 +131,8 @@ steep real terrain being hard for kids (add steering help on steep runs).
 - `game/js/judges.js`: three judges score each real jump out of 10. Yeti likes size, Patrol likes soft, straight landings, Grandma likes spins and style. A repeat of the same jump loses points, a personal best gains some. A landed jump pays its total in skittles, triple from 28.5 of 30; a fall pays nothing. Steering in the air spins the skier.
 - `game/js/lines.js`: every line shown for trees, falls, walls, yetis and high fives. A shuffled bag uses each once before repeating.
 - A crash, a bonked yeti or a yeti toss spills 10 skittles, never below zero. Nintendo star power prevents the loss from crashes and bonks.
+
+## Races
+- `game/js/race.js` lays gates down a run's own line (30 m apart, clear of trees, stopping where the run goes flat), runs the clock and draws the rival. `missions.js` offers one race in every set of missions, pays medals and keeps each player's best time (saved with the player, on this device only).
+- `pipeline/races.js` makes `game/data/races/AREA.json`: a robot skis each course at several speeds. Only courses it gets down clean at two or more speeds, with at least 11 gates, are offered. Its best run, slowed by 12%, is the yeti. Run it again after changing a map, the trees or the skiing: courses whose gate count no longer matches are dropped.
+- Gold: beat the yeti. Silver: within 15%. Bronze: within 35%. A missed gate adds 2 seconds. Once someone beats the yeti, the record holder's own run becomes the one to chase.
