@@ -6,7 +6,7 @@ export const MENUS = {
   'West Lodge': ["Stan's Café", item('☕', 'Hot cocoa', 0, 'push'), item('🍗', 'Chicken strips', 10, 'hop'), item('🍔', 'Burger', 20, 'double')],
   'Central Lodge': ["Timberhouse Café and Coyote's", item('🥣', 'Chili', 0, 'push'), item('🌮', 'Street tacos', 10, 'hop'), item('🍕', 'Pizza', 20, 'double')],
   'Alpine Lodge': ['Alpine Café and Treats', item('🥣', 'Hot soup', 0, 'push'), item('🥗', 'Salad bar', 10, 'hop'), item('🥐', 'Bakery treat', 20, 'double')],
-  'The Chalet': ['Bavarian beer garden', item('🥨', 'Fresh pretzel', 0, 'push'), item('🌭', 'Bratwurst', 10, 'hop'), item('🧀', 'Cheesy spätzle', 10, 'push'), item('🌀', 'Cinnamon roll', 20, 'double')],
+  'The Chalet': ['Bavarian beer garden', item('☕', 'Hot cocoa', 0, 'push'), item('☕', 'Coffee', 5, 'push'), item('🌀', 'Cinnamon roll', 20, 'double'), item('🍬', 'Skittles', 5, 'hop'), item('🥨', 'Fresh pretzel', 0, 'push'), item('🌭', 'Bratwurst', 10, 'hop'), item('🧀', 'Cheesy spätzle', 10, 'push')],
   'Mountain Commons': ['Brew 62 Café', item('☕', 'Hot cocoa', 0, 'push'), item('🥪', 'Quick sandwich', 10, 'hop'), item('🍪', 'Cookie', 20, 'double')],
   'Campbell Basin Lodge': ['Grab and go', item('🥗', 'Poke bowl', 0, 'push'), item('🍣', 'Sushi', 10, 'hop'), item('🍕', 'Pizza', 20, 'double')],
   'Summit House': ['Highest restaurant at Crystal', item('🥣', 'Elk and bison chili', 0, 'push'), item('🐟', 'Fish and chips', 10, 'hop'), item('🍨', 'Huckleberry ice cream', 20, 'double')],

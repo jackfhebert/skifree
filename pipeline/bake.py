@@ -61,6 +61,7 @@ for x in E:
     elif t.get('highway') in ('motorway', 'motorway_link', 'tertiary', 'secondary', 'residential', 'unclassified', 'service') and t.get('tunnel') != 'yes': roads.append((P, {'motorway': 12, 'tertiary': 8, 'secondary': 8}.get(t['highway'], 6)))
 peaks = [dict(name=x['tags']['name'], ele=x['tags'].get('ele'), p=r1([loc(x['lon'], x['lat'])])[0]) for x in E if x['type'] == 'node' and x['tags'].get('natural') in ('peak', 'saddle') and x['tags'].get('name')]
 peaks = list({p['name']: p for p in peaks}.values())
+runs += [dict(area=False, back=False, bumps=False) | r for r in C.get('extra_runs', [])]   # runs the map lacks, drawn on the terrain
 # resort boundary: outer rings joined, with a little slack; runs that leave it are backcountry and dropped
 rings = [LineString([loc(p['lon'], p['lat']) for p in w['geometry']]) for x in json.load(open(f'{RAW}/area.json'))['elements'] for w in x['members'] if w['role'] == 'outer']
 RM = C.get('rope_margin', 60); area = unary_union([p.buffer(12) for p in polygonize(unary_union(rings))]).buffer(C.get('close_gaps', 0)).buffer(-C.get('close_gaps', 0)).intersection(box(-H+RM, -H+RM, H-RM, H-RM)); a0 = area.area   # never past the detailed terrain
@@ -68,6 +69,7 @@ if area.geom_type != 'Polygon': area = max(area.geoms, key=lambda g: g.area)
 area = unary_union([area] + [LineString(r['pts']).buffer(22) for r in runs if r['name'] == 'Lower Return to Lifts'])   # the track home from the back bowls dips just outside the line
 if 'rope_out' in C:                                      # stretches where the rope hangs further out than the mapped line: [x, z, metres of room] along a ridge
     ring = [Point(x, z).buffer(m) for x, z, m in C['rope_out']]; area = unary_union([area] + [unary_union([p, q]).convex_hull for p, q in zip(ring, ring[1:])]).intersection(box(-H+RM, -H+RM, H-RM, H-RM))
+if 'side_country' in C: area = unary_union([area, Polygon(C['side_country'])])   # ground past the mapped boundary that people do ski
 area = Polygon(area.exterior).simplify(1.5); print(f'boundary grew {100 * (area.area / a0 - 1):.1f}% for the return track')
 far_out = [r for r in runs if len(r['pts']) > 1 and LineString(r['pts']).intersection(area).length < .9*LineString(r['pts']).length]
 gone = {r['name'] for r in far_out if r['name']}; runs = [r for r in runs if not any(r is q for q in far_out)]; print('outside boundary:', sorted(gone)); meta['boundary'] = r1(area.exterior.coords[:-1])
@@ -84,6 +86,7 @@ clear = plow | nd.binary_dilation(bmask, iterations=3) | liftmask
 # keep the middle of each run line skiable (mapped lines can clip a tree); named tree runs are left alone
 for sel, w in ((('easy', 'novice', 'intermediate'), 8), (('advanced', 'expert'), 4)):
     clear |= raster(lambda d, q: [d.line(q([tuple(p) for p in r['pts']]), 255, w) for r in runs if r['diff'] in sel and not r['area'] and 'rees' not in r['name']]) > 0
+clear |= raster(lambda d, q: [d.line(q([tuple(p) for p in r['pts']]), 255, r['lane'], joint='curve') for r in runs if 'lane' in r]) > 0   # a wider lane through thick forest
 for m in C.get('landmarks', []):                          # room around a landmark tree, which the game draws itself
     a, b = int(m['p'][1]+H), int(m['p'][0]+H); clear[a-11:a+11, b-11:b+11] = True
 chm[clear] = 0
@@ -158,7 +161,7 @@ lit = np.clip(1-(terr[iy, ix]-ground[iy, ix]-ht*.6)/6, 0, 1)
 o = np.lexsort((ix//150, iy//150)); q = lambda a: np.round(a).astype('u2')
 ts = min(18, 65535//N); X, Z = q((tx+H)*ts), q((tz+H)*ts); B = np.stack([X >> 8, X & 255, Z >> 8, Z & 255, q(ht*5), q(lit*255)], 1).astype('u1')[o]
 w = 1024; rows = -(-len(B)*2//w); buf = np.zeros(w*rows*3, 'u1'); buf[:B.size] = B.ravel(); Image.fromarray(buf.reshape(rows, w, 3)).save(f'{OUT}/trees.png', optimize=True)
-meta.update({k: C[k] for k in ('treeline', 'lake', 'landmarks') if k in C}); meta.update(treeScale=ts, spots=[dict(name=a, diff=b, p=[x, z]) for a, b, x, z in NM.get('spots', [])], trees=len(B), lifts=lifts, runs=runs, buildings=blds, peaks=peaks)
+meta.update({k: C[k] for k in ('treeline', 'lake', 'landmarks', 'gates') if k in C}); meta.update(treeScale=ts, spots=[dict(name=a, diff=b, p=[x, z]) for a, b, x, z in NM.get('spots', [])], trees=len(B), lifts=lifts, runs=runs, buildings=blds, peaks=peaks)
 # ---- ways out: some bowls are mapped without the slope below them. From each loose end, find the natural line down to the nearest run or lift
 def ways_out():
     from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import dijkstra
