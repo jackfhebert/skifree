@@ -186,6 +186,13 @@ export function buildTerrain(map, img, treeEdge) {
   const bumpAt = px(img.bump, 0), groomAt = px(img.mask, 0), plowAt = px(img.mask, 1);
   const base = (x, z) => inn(x, z, 'core') ? at.core(x, z) : inn(x, z, 'mid') ? at.mid(x, z) : at.far(x, z);
   const detail = (x, z) => { if (!inn(x, z, 'core')) return 0; const b = bumpAt(x, z); return (b ? b * MOGUL.height * (moguls.at(x, z) - MOGUL.mid) : 0) + (1 - b) * (1 - groomAt(x, z)) * (1 - plowAt(x, z)) * WIND.height * (wind.at(x, z) - WIND.mid); };
+  // bare rock, 0 to 1: the same sums as the picture on the ground (see FRAG), so sparks fly where you can see rock
+  const fr = v => v - Math.floor(v), mixn = (a, b, t) => a + (b - a) * t, ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const hash = (x, y) => { let a = fr(x * .1031), b = fr(y * .1031), c = a; const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += d; b += d; c += d; return fr((a + b) * c); };
+  const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); return mixn(mixn(hash(i, j), hash(i + 1, j), u), mixn(hash(i, j + 1), hash(i + 1, j + 1), u), v); };
+  const fbm = (x, y) => noise(x, y) * .5 + noise(x * 2.03 + 7, y * 2.03 + 7) * .25 + noise(x * 4.1 + 3, y * 4.1 + 3) * .125 + noise(x * 8.3, y * 8.3) * .0625, cell = map.coreSize / (map.core.n - 1);
+  const rock = (x, z) => { if (!inn(x, z, 'core')) return 0; const gx = (at.core(x + cell, z) - at.core(x - cell, z)) / (2 * cell), gz = (at.core(x, z + cell) - at.core(x, z - cell)) / (2 * cell), steep = 1 / Math.sqrt(1 + gx * gx + gz * gz); if (steep > .9) return 0; const k = ss(.70, .54, steep + (fbm(x * .035, z * .035) - .47) * .34 + (noise(x * .45, z * .45) - .5) * .08); if (k < .02) return 0;
+    return k * (1 - ss(.52, .62, fbm((x + z) * .7 * .55, base(x, z) * .32 + (x - z) * .7 * .2)) * .75 * ss(.25, .5, steep)) * (1 - ss(.3, .6, plowAt(x, z))); };
   // base: the mountain. height: the mountain plus moguls and drifts. bumps: 0 to 1, how moguled it is here
-  return { group, base, bumps: (x, z) => inn(x, z, 'core') ? bumpAt(x, z) : 0, height: (x, z) => base(x, z) + detail(x, z), update: c => grids.forEach(g => g.update(c)), focus(x, z, on) { U.fineArea.value.set(x, z, 60, on ? 1 : 0); patch.visible = on; } };
+  return { group, base, rock, bumps: (x, z) => inn(x, z, 'core') ? bumpAt(x, z) : 0, height: (x, z) => base(x, z) + detail(x, z), update: c => grids.forEach(g => g.update(c)), focus(x, z, on) { U.fineArea.value.set(x, z, 60, on ? 1 : 0); patch.visible = on; } };
 }

@@ -13,7 +13,7 @@ export function makeSkier({ map, terrain, trees, lifts, home }) {
   const slope = (x, z, r = 2.2) => [(M(x + r, z) - M(x - r, z)) / (2 * r), (M(x, z + r) - M(x, z - r)) / (2 * r)];
   const steep = (x, z) => Math.hypot(...slope(x, z, 3));
 
-  const s = { mode: 'ski', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, h: 0, turn: 0, brake: 0, tuck: 0, air: 0, slip: 0, crashT: 0, spin: 0, safe: 0, ride: null, msg: null, speed: 0, drop: 0, top: 0, crashes: 0, home: null, arrivals: 0, g: [0, 0], sprinkles: 0, bestTurn: 0, award: null, tosses: 0, toss: null, snack: null, jump: null, landed: null, square: 0 };
+  const s = { mode: 'ski', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, h: 0, turn: 0, brake: 0, tuck: 0, air: 0, slip: 0, crashT: 0, spin: 0, safe: 0, ride: null, msg: null, speed: 0, drop: 0, top: 0, crashes: 0, home: null, arrivals: 0, g: [0, 0], sprinkles: 0, bestTurn: 0, award: null, tosses: 0, toss: null, snack: null, jump: null, landed: null, square: 0, rock: 0, wear: 0, broke: 0, shattered: false };
   const turns = makeTurns(s, slope, (x, z) => trees.hit(x, z, 3.5), terrain.bumps);
   const line = makeBag(), say = (text, kind = 'note') => s.msg = { text, kind, id: (s.msg?.id || 0) + 1 };
 
@@ -59,7 +59,7 @@ export function makeSkier({ map, terrain, trees, lifts, home }) {
         s.slip = l; lx *= keep; lz *= keep; f += Math.sign(f || 1) * lost * .45;              // a carved turn keeps some of its speed
         if (i.go) { const up = Math.max(0, G * (gx * fx + gz * fz) / k); const warm = s.snack === 'push'; if (f < (warm ? 9 : 5)) f += ((warm ? 5.5 : 3.2) + Math.min(up, 3.4)) * dt; }   // skate on flats and up small rises
         if (f < 0 && gx * fx + gz * fz > 0) f = f > -1.2 ? 0 : f * Math.exp(-dt * 6);   // pointing uphill, the edges hold: no rolling backwards
-        s.vx = f * fx + lx; s.vz = f * fz + lz; const n = Math.hypot(s.vx, s.vz), drag = .3 + n * n * (.0185 - .0115 * s.tuck) + s.brake * (8.5 + n * .1) + s.bumps * n * .07; const q = Math.max(0, 1 - drag * dt / Math.max(n, .001)); s.vx *= q; s.vz *= q;
+        s.vx = f * fx + lx; s.vz = f * fz + lz; const n = Math.hypot(s.vx, s.vz), drag = .3 + n * n * (.0185 - .0115 * s.tuck) * (1 + .4 * s.wear + (s.wear >= 1 ? .3 : 0)) + s.brake * (8.5 + n * .1) + s.bumps * n * .07; const q = Math.max(0, 1 - drag * dt / Math.max(n, .001)); s.vx *= q; s.vz *= q;
         if (i.hop) { s.vy = Math.max(s.vy, 0) + (s.snack === 'hop' ? 7.6 : 4.6); s.grounded = false; s.y += .06; s.air = .06; }
       }
     }
@@ -88,11 +88,17 @@ export function makeSkier({ map, terrain, trees, lifts, home }) {
         s.x = ex + nx * .35; s.z = ez + nz * .35; const into = -(s.vx * nx + s.vz * nz); if (into > 0) { s.vx += nx * into * 1.2; s.vz += nz * into * 1.2; if (into > 5 && !s.safe) crash('wall'); } break; }
     }
   }
+  // Bare rock: sparks, scratches, and after about 150 m of it the skis fall apart. wear 1 means broken: you ski on slow loaners until a lodge fixes that.
+  let scolded = 0;
+  function scrape(dt) {
+    scolded -= dt; if (s.mode !== 'crash') s.shattered = false; const v = Math.hypot(s.vx, s.vz), k = s.mode === 'ski' && s.grounded && v > 1.5 ? terrain.rock(s.x, s.z) : 0; s.rock = k > .45 ? k : 0; if (!s.rock || s.wear >= 1) return;
+    if (scolded <= 0) say(line('rock')); scolded = 6; if (s.snack === 'star') return; s.wear = Math.min(1, s.wear + v * dt * s.rock / 150); if (s.wear < 1) return; s.broke++; s.shattered = true; s.mode = 'crash'; s.crashT = 0; s.crashes++; say(line('broke'), 'crash');
+  }
   let acc = 0;
   function step(dt, input) {
     if (s.mode === 'lift') { const r = s.ride; r.s += dt * r.l.speed * r.l.boost; const d = r.l.dirAt(r.s); s.h = Math.atan2(-d.x, -d.z); if (r.s >= r.l.total - 3) unload(); return; }
     s.pushing = input.go; acc += dt; const y0 = s.y; let i = input; while (acc >= STEP) { sub(STEP, i); acc -= STEP; if (i.hop) i = { ...i, hop: false }; if (s.mode === 'lift') return; }
-    turns.update(dt); s.speed = Math.hypot(s.vx, s.vz, s.grounded ? s.g[0] * s.vx + s.g[1] * s.vz : s.vy); if (s.mode === 'ski') { s.top = Math.max(s.top, s.speed); s.drop += Math.max(0, y0 - s.y); }
+    turns.update(dt); scrape(dt); s.speed = Math.hypot(s.vx, s.vz, s.grounded ? s.g[0] * s.vx + s.g[1] * s.vz : s.vy); if (s.mode === 'ski') { s.top = Math.max(s.top, s.speed); s.drop += Math.max(0, y0 - s.y); }
   }
   const segs = map.runs.filter(r => r.name && r.diff);
   function runAt(prev) {   // the run line you are closest to, with a little stickiness so names do not flicker

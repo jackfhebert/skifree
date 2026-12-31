@@ -137,3 +137,8 @@ steep real terrain being hard for kids (add steering help on steep runs).
 - `pipeline/races.js` makes `game/data/races/AREA.json`: a robot skis each course at several speeds. Only courses it gets down clean at two or more speeds, with at least 11 gates, are offered. Its best run, slowed by 12%, is the yeti. Run it again after changing a map, the trees or the skiing: courses whose gate count no longer matches are dropped.
 - You choose who to race. `game/js/animals.js` has the penguin, bear, moose, yeti and fox; all follow the yeti's line, each at its own pace (`k`) and gold payout (`pay`). Once anyone has a time on a course, the family record can be raced too.
 - Gold: beat your rival. Silver: within 15%. Bronze: within 35%. They pay 100%, 60% and 40% of the rival's gold, finishing pays 20%. A missed gate adds 2 seconds.
+
+## Rocks and ski damage
+- `terrain.rock(x, z)` repeats the ground shader's rock sums in JavaScript, so sparks fly exactly where rock is drawn. If the rock drawing in `terrain.js` changes, change both.
+- `ski.js` `scrape`: skiing on rock wears the skis (`s.wear`, 0 to 1, saved with the player). About 150 m of solid rock breaks them: a crash, splinters, then loaners that are about 15% slower until a lodge sells new ones. Star power prevents wear.
+- Lodges fix worn skis for 10 skittles and replace broken ones for 50, or for whatever you have if that is less, so nobody gets stuck.

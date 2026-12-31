@@ -118,7 +118,7 @@ async function start() {
     const good = a.turn || 0; if (good) $('last').textContent = a.n; if (good >= 100) flash('Perfect turn!'); else if (good >= 70) flash('Steep and smooth!');
   }
   const flash = t => { msgT = 1.8; $('msg').textContent = t; $('msg').className = 'note'; };
-  let owner = players.index; players.onChange = () => { if (owner !== players.index) { owner = players.index; missions.cancel(); } counted = S.sprinkles; rider.dress(players.now); showJar(); }; rider.dress(players.now); showJar();
+  S.wear = players.now.wear; let owner = players.index; players.onChange = () => { if (owner !== players.index) { owner = players.index; missions.cancel(); } counted = S.sprinkles; S.wear = players.now.wear || 0; rider.dress(players.now); showJar(); }; rider.dress(players.now); showJar();
   $('mode').onclick = () => { setMode(mode === 'ski' ? 'fly' : 'ski'); cv.focus(); }; const who = () => { if (isTouch()) menu(false); players.open(() => { keys.clear(); touch.clear(); hop = false; cv.focus(); }); }; $('jacket').onclick = who;
   const hungry = () => { const m = missions.now; return m?.kind === 'snack' && snacks.nearby()?.name === m.lodge.name; };   // on a snack mission the counter comes before the lift
   const useLift = () => { if (S.mode === 'lift') return ski.unload(), snap = true; const l = S.mode === 'ski' && !hungry() && ski.nearLift(); if (l) { ski.board(l); mark(); } else if (S.mode === 'ski') { const d = snacks.nearby(); if (d) snacks.open(d); } };
@@ -132,7 +132,7 @@ async function start() {
   const back = () => { keys.clear(); touch.clear(); hop = false; cv.focus(); };
   const chart = makeTrailMap({ map, img, ski, places, names: SHAPE, facing: () => S.mode === 'lift' || flown ? S.h : cam.rotation.y, trip: () => signs.trip && 'place' in signs.trip ? signs.trip.place : signs.trip, onClose: back, onGo: p => { missions.helped(); signs.guideTo(p); },
     plan: p => { const r = S.mode === 'lift' ? S.ride.l : null; return guide.plan(p.lift || p, r ? r.top.x + r.dir.x * 9 : S.x, r ? r.top.z + r.dir.z * 9 : S.z, r ? r.top.y : S.y, true); } });
-  const snacks = makeSnacks({ ski, lodges, jar: () => jar(), flash: t => flash(t), onClose: back, spend: n => { players.now.skittles -= n; players.save(); showJar(); }, free: (l, s) => missions.free(l, s), onEat: (l, s) => missions.ate(l, s), home() { begin(0); flash('The shuttle dropped you at the base'); } });
+  const snacks = makeSnacks({ ski, lodges, jar: () => jar(), flash: t => flash(t), onClose: back, spend: n => { players.now.skittles -= n; players.save(); showJar(); }, board: () => players.now.ride === 'board', free: (l, s) => missions.free(l, s), onEat: (l, s) => missions.ate(l, s), home() { begin(0); flash('The shuttle dropped you at the base'); } });
   const judges = makeJudges({ ski, pay: n => { S.sprinkles += n; award({ n }); }, note: k => chime.note(k), tada: () => chime.tada() });
   const chime = makeChime(), race = makeRace({ scene, cam, ski, terrain, trees, strays: yetis.strays, rider, chime, flash: t => flash(t), onLost: () => missions.lostRace(), onStart() { snap = true; rider.clearTracks(); keys.clear(); touch.clear(); hop = false; },
     onDone: Object.assign(run => { chime.tada(); missions.finished(run); }, { show: () => missions.podium() }) });
@@ -163,11 +163,17 @@ async function start() {
     if (snap || onLift) look.copy(aimAt); else look.lerp(aimAt, 1 - Math.exp(-dt * 8)); snap = false;
     cam.position.copy(camp); cam.lookAt(look); const fl = Math.hypot(look.x - camp.x, look.z - camp.z) || 1; terrain.focus(camp.x + (look.x - camp.x) / fl * 45, camp.z + (look.z - camp.z) / fl * 45, true); const fov = 60 + Math.min(14, Math.max(0, v - 8) * .8); if (Math.abs(fov - cam.fov) > .05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix(); }
   }
+  let gritT = 0, snapped = 0;
+  function gear(dt) {   // how the skis are holding up, saved with the player
+    if (S.rock && (gritT -= dt) <= 0) { gritT = .07; chime.scrape(.05 + Math.min(.08, S.speed * .005)); } if (S.broke !== snapped) { snapped = S.broke; chime.scrape(.5, true); }
+    if (Math.abs(S.wear - players.now.wear) > .01 || S.wear !== players.now.wear && !S.rock) { players.now.wear = S.wear; players.save(); }
+    const what = players.now.ride === 'board' ? 'Board' : 'Skis', n = Math.round(S.wear * 100), e = $('gear'); e.hidden = n < 1; if (n) { e.firstElementChild.textContent = S.wear >= 1 ? 'Slow loaners: get new ones at a lodge' : `${what} ${n}% damaged`; e.style.setProperty('--w', n + '%'); e.className = n > 66 ? 'bad' : ''; }
+  }
   function hud(dt) {
     $('speed').textContent = Math.round(S.speed * 2.23694); $('drop').textContent = Math.round(S.drop * 3.28084).toLocaleString('en-US'); $('best').textContent = Math.round(S.top * 2.23694); $('crashes').textContent = S.crashes; $('crashword').textContent = S.crashes === 1 ? 'crash' : 'crashes';
     if ((runT -= dt) < 0) { runT = .2; const r = S.mode === 'ski' ? ski.runAt(run) : null; if (r !== run) { run = r; $('run').hidden = !r; if (r) { $('run').lastElementChild.textContent = r.name; $('run').firstElementChild.className = SHAPE[r.diff] || 'orange'; } }
       const l = S.mode === 'ski' && !hungry() && ski.nearLift(); const food = !l && snacks.nearby(); $('prompt').hidden = !(l || food || S.mode === 'lift'); $('prompt').lastElementChild.textContent = S.mode === 'lift' ? ski.midStop() ? 'Get off at the mid station' : `Riding ${S.ride.l.name}. Skip to the top` : l ? `Ride ${l.name}` : food ? marks.list.some(m => m.house && m.name === food.name) ? `Stop in at ${food.name}` : `Get a snack at ${food.name}` : ''; }
-    if (S.crashes + S.tosses !== spilled) { if (S.crashes + S.tosses > spilled) spill(); spilled = S.crashes + S.tosses; }
+    gear(dt); if (S.crashes + S.tosses !== spilled) { if (S.crashes + S.tosses > spilled) spill(); spilled = S.crashes + S.tosses; }
     snacks.tick(dt); race.update(dt); missions.update(dt); judges.update(dt); if ((tickT -= dt) < 0) tick.hidden = true;
     for (const m of marks.list) if (!found.has(m) && S.mode === 'ski' && Math.hypot(m.base.x - S.x, m.base.z - S.z) < 16) { found.add(m); S.sprinkles += 100; award({ n: 100 }); flash(`You found ${m.house ? '' : 'the '}${m.name}!`); }
     if (S.award && S.award.id !== awardId) { awardId = S.award.id; const twice = S.snack === 'double'; if (twice) S.sprinkles += S.award.n; award({ n: S.award.n * (twice ? 2 : 1), turn: S.award.n }); }
