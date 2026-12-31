@@ -12,7 +12,7 @@ export function makeSigns({ guide, ski, terrain, cam, shape, visible, landmarks 
   const pick = (l, by) => { trip = null; goal = l; picked = by; t = 0; };
   const guideTo = p => { trip = p; memo = {}; goal = p?.lift || p; picked = !!p; way = null; t = 0; clear(); };   // all the way there, by lift if need be
   function arrive(l) {   // just off the lift
-    top = { x: S.x, z: S.z }; memo = {}; const p = trip && !trip.aim && guide.follow(memo, trip.lift || trip, S.x, S.z, S.y); if (!p && !trip) pick(null, false); t = 0; const from = Math.atan2(-l.dir.x, -l.dir.z);
+    top = { x: S.x, z: S.z }; memo = {}; const p = trip && !trip.aim && guide.follow(memo, trip.lift || trip, S.x, S.z, S.y, trip.direct); if (!p && !trip) pick(null, false); t = 0; const from = Math.atan2(-l.dir.x, -l.dir.z);
     box.firstElementChild.textContent = l.stop === true ? short(l) : `Top of ${short(l)}`;
     let all = guide.signs(l, S.x, S.z); if (p) { const o = { lift: p.to, trip: true, title: p.to.landmark ? trip.name : liftName(p.to), run: p.way.run, x: p.way.x, z: p.way.z, far: p.way.far }; all = [o, ...all.filter(q => q.title !== o.title && q.lift !== o.lift)].slice(0, 4); }
     list = all.map(o => ({ ...o, a: turn(o.x, o.z, from) })).sort((a, b) => a.a - b.a);
@@ -27,7 +27,7 @@ export function makeSigns({ guide, ski, terrain, cam, shape, visible, landmarks 
   const marks = [...ski.chairs, ...landmarks].map(l => { const e = document.createElement('span'); e.className = 'base'; e.innerHTML = '<b></b> <i></i>'; e.firstChild.textContent = liftName(l); e.style.display = 'none'; $('labels').append(e); return { l, e, p: new THREE.Vector3(l.base.x, terrain.height(l.base.x, l.base.z) + (l.h || 8) + 1, l.base.z), w: 0 }; }), q = new THREE.Vector3();
   function update(dt, on) {
     const skiing = on && S.mode !== 'lift', yaw = cam.rotation.y;
-    if (skiing && (t -= dt) < 0) { t = .25; if (trip?.aim) { goal = trip; way = trip.aim(); if (!way) { goal = guide.nearest(S.x, S.z, S.y); way = goal && guide.route(goal, S.x, S.z, S.y); } } else if (trip) { const p = guide.follow(memo, trip.lift || trip, S.x, S.z, S.y); if (p) { goal = p.to; way = p.way; } if (trip.here(S.x, S.z)) { const f = trip; pick(null, false); onFound?.(f); } } way = trip ? way : goal && guide.route(goal, S.x, S.z, S.y);
+    if (skiing && (t -= dt) < 0) { t = .25; if (trip?.aim) { goal = trip; way = trip.aim(); if (!way) { goal = guide.nearest(S.x, S.z, S.y); way = goal && guide.route(goal, S.x, S.z, S.y); } } else if (trip) { const p = guide.follow(memo, trip.lift || trip, S.x, S.z, S.y, trip.direct); if (p) { goal = p.to; way = p.way; } if (trip.here(S.x, S.z)) { const f = trip; pick(null, false); onFound?.(f); } } way = trip ? way : goal && guide.route(goal, S.x, S.z, S.y);
       if (!trip && goal && way && way.far < 26) { picked = false; }                       // arrived: go back to suggesting
       if (!trip && (!picked || !way)) { picked = false; const n = guide.nearest(S.x, S.z, S.y); if (n && n !== goal) { const r = guide.route(n, S.x, S.z, S.y); if (!way || r.cost < way.cost - 40) { goal = n; way = r; } } if (!n && !way) goal = null; } }
     if (top && Math.hypot(S.x - top.x, S.z - top.z) > 16) clear();   // clear the view once you set off

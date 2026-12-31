@@ -21,7 +21,7 @@ export function makeMissions({ area, ski, terrain, guide, places, lodges, signs,
     mark: p => ({ kind: 'mark', key: 'mark:' + p.name, icon: '🥦', title: `Find the ${p.name}`, pay: 500, to: p, stage: 0 }),
     five: () => ({ kind: 'five', key: 'five', icon: '🖐️', title: `High five ${FIVES} yetis`, pay: 400, n: 0, stage: 0 }),
   };
-  const links = () => { const out = []; for (const a of chairs) for (const b of chairs) { if (a === b || Math.hypot(a.base.x - b.base.x, a.base.z - b.base.z) < 200) continue; const x = a.top.x + a.dir.x * 9, z = a.top.z + a.dir.z * 9, r = guide.route(b, x, z, H(a.top.x, a.top.z)); if (r && r.far > 250 && r.far < 3500) out.push([a, b, r.far]); } return out; };
+  const links = () => { const out = []; for (const a of chairs) for (const b of chairs) { if (a === b || Math.hypot(a.base.x - b.base.x, a.base.z - b.base.z) < 200) continue; const x = a.top.x + a.dir.x * 9, z = a.top.z + a.dir.z * 9, pts = [], r = guide.route(b, x, z, H(a.top.x, a.top.z), 110, 40, pts); if (!r || r.far < 250 || r.far > 3500) continue; let low = 1e9, climb = 0; for (const q of [...pts, [b.base.x, b.base.z]]) { const y = H(...q); low = Math.min(low, y); climb = Math.max(climb, y - low); } if (climb < 15) out.push([a, b, r.far]); } return out; };   // no long pushes uphill
   const here = () => { const l = S.mode === 'lift' && S.ride.l; return l ? [l.top.x + l.dir.x * 9, l.top.z + l.dir.z * 9, H(l.top.x, l.top.z)] : [S.x, S.z, S.y]; };
   let linked = null;
   // pick one the guide can lead to, new ones first, near ones first
@@ -45,7 +45,7 @@ export function makeMissions({ area, ski, terrain, guide, places, lodges, signs,
     const m = now; if (!m || m.bold) return; const base = { x: 0, z: 0 };
     if (m.kind === 'run' && m.stage) return signs.guideTo({ name: m.to.name, landmark: true, base, place: m.to, here: () => false, aim() { const P = m.pts, j = Math.min(P.length - 1, m.i + 3); return { x: P[j][0], z: P[j][1], far: (P.length - 1 - m.i) * 15 }; } });
     if (m.kind === 'five') return signs.guideTo({ name: 'A yeti', landmark: true, base, place: null, here: () => false, aim() { let b = null; for (const y of strays) { if (y.shy > 0 || y.y > S.y + 4) continue; const d = Math.hypot(y.x - S.x, y.z - S.z); if (d < 700 && (!b || d < b.far)) b = { x: y.x, z: y.z, far: d }; } return b; } });
-    signs.guideTo(stay(m.kind === 'link' && m.stage === 2 ? placeOf(m.b) : m.to));
+    signs.guideTo(m.kind === 'link' && m.stage === 2 ? { ...stay(placeOf(m.b)), direct: true } : stay(m.to));
   }
   function chip() { $('missiontext').textContent = now ? step(now) : 'Missions'; $('mission').classList.toggle('on', !!now); }
   const banner = (a, b, c, win) => { const e = $('banner'), id = ++shown; e.className = win ? 'win' : ''; e.children[0].textContent = a; e.children[1].textContent = b; e.children[2].textContent = c; e.hidden = true; void e.offsetWidth; e.hidden = false; setTimeout(() => { if (id === shown) e.hidden = true; }, win ? 4200 : 2600); };
