@@ -26,6 +26,8 @@ export const detailMaterial = (o = {}) => new THREE.ShaderMaterial({ uniforms: {
     else if(k==3){ vec3 q=vec3(vL.x*26.,vL.y*6.,vL.z*26.); h=n3(q)+.5*n3(q*2.1); amp=.05; a*=.72+.42*n3(q*1.3); rim=.38; }
     else if(k==4){ spec=.08; }
     else if(k==5){ float t=atan(vL.x,vL.z); vec3 q=vec3(vL.x*4.2+vL.y*.5,vL.y*.55,vL.z*4.2); h=n3(q)+.4*n3(q*2.7); amp=.13; a*=.5+.8*n3(q*1.6); }
+    else if(k==7){ float q=fract(vL.y*4.6), e=1.-smoothstep(20.,90.,d); a*=1.-.38*e*(1.-smoothstep(0.,.13,q)); a*=.84+.3*n3(vL*vec3(3.,22.,3.)); }   // boards
+    else if(k==8){ float q=fract((abs(n.x)>.7?vL.z:vL.x)*3.4), e=1.-smoothstep(16.,70.,d); a*=1.-.24*e*smoothstep(.55,.75,q)*(1.-smoothstep(.85,1.,q)); spec=.12; }   // ribbed metal
     else if(k==6){ vec3 q=vL*3.2; h=n3(q)+.7*n3(q*2.6); amp=.16; float g=n3(q*2.2)*.6+n3(q*4.6)*.4*near+.2*(1.-near); a*=.4+1.*g; rim=.05; }
     if(amp>0.){ float fade=k>=5?1.-smoothstep(12.,60.,d):near; vec3 X=dFdx(vW),Y=dFdy(vW),r1=cross(Y,n),r2=cross(n,X); float det=dot(X,r1); vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2)*amp; n=normalize(mix(n,normalize(abs(det)*n-g+n*1e-9),fade)); }
     a=mix(a,vec3(.93,.95,.98),smoothstep(.5,.75,n.y)*snowAmt);
