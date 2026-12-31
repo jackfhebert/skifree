@@ -10,14 +10,14 @@ const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 export function makeRider(terrain, sunAt = () => 1) {
   const sunK = { value: 1 }, mat = detailMaterial({ sunK }), group = new THREE.Group(), body = new THREE.Group(), upper = new THREE.Group(), legs = [], arms = [], M3 = skierParts(); group.add(body);
   for (const k of [0, 1]) { const leg = new THREE.Group(); leg.position.set(k ? .15 : -.15, 0, 0); leg.add(new THREE.Mesh(M3.legs[k], mat)); body.add(leg); legs.push(leg); }
-  upper.position.y = .88; const coat = new THREE.Mesh(M3.coat, mat); upper.add(new THREE.Mesh(M3.head, mat), coat); body.add(upper);
+  body.add(new THREE.Mesh(M3.hips, mat)); upper.position.y = .88; const coat = new THREE.Mesh(M3.coat, mat); upper.add(new THREE.Mesh(M3.head, mat), coat); body.add(upper);
   for (const k of [0, 1]) { const a = new THREE.Group(); a.position.set(k ? .24 : -.24, .5, -.06); a.add(new THREE.Mesh(M3.arms[k], mat)); upper.add(a); arms.push(a); }
   const painted = [coat, ...arms.map(a => a.children[0])].map(m => [m.geometry.attributes.color, m.geometry.attributes.color.array.slice()]);
   function jacket(hex) { const c = new THREE.Color(hex); for (const [at, o] of painted) { for (let i = 0; i < at.count; i++) { const r = o[i * 3], g = o[i * 3 + 1], b = o[i * 3 + 2]; if (r > .99 && b > .99 && (g > .99 || g < .01)) { const k = g > .99 ? 1 : .42; at.setXYZ(i, c.r * k, c.g * k, c.b * k); } } at.needsUpdate = true; } }
   // the skier's own shadow: the same shape laid along the sun onto the snow
   const lay = { p: { value: new THREE.Vector3() }, n: { value: new THREE.Vector3(0, 1, 0) }, a: { value: .5 } }, shade = new THREE.ShaderMaterial({ uniforms: { sunDir: U.sunDir, ...lay }, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
     vertexShader: 'uniform vec3 sunDir,p,n; void main(){ vec3 w=(modelMatrix*vec4(position,1.)).xyz; w-=sunDir*max(0.,dot(w-p,n))/max(.2,dot(sunDir,n)); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }', fragmentShader: 'uniform float a; void main(){ gl_FragColor=vec4(.17,.27,.45,a); }' });
-  const solid = []; group.traverse(m => { if (m.isMesh) solid.push(m); }); const low = rough(.45, skierParts), lows = [...low.legs, low.head, low.coat, ...low.arms], casts = solid.map((m, i) => { const s = new THREE.Mesh(lows[i], shade); s.frustumCulled = false; m.add(s); return s; });
+  const solid = []; group.traverse(m => { if (m.isMesh) solid.push(m); }); const low = rough(.45, skierParts), lows = [...low.legs, low.hips, low.head, low.coat, ...low.arms], casts = solid.map((m, i) => { const s = new THREE.Mesh(lows[i], shade); s.frustumCulled = false; m.add(s); return s; });
 
   const blob = new THREE.Mesh(new THREE.CircleGeometry(.75, 20).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, uniforms: { a: { value: .5 } }, vertexShader: 'varying vec2 u; void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u; uniform float a; void main(){gl_FragColor=vec4(.12,.2,.36,a*smoothstep(1.,.1,length(u)));}' }));
 
