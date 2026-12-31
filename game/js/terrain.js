@@ -1,6 +1,6 @@
 // Three nested height grids: the ski area (2 m), the valley (12 m) and the horizon out to Mt. Rainier (160 m).
 import * as THREE from 'three';
-import { U, GLSL, dataTexture } from './common.js';
+import { LOD, U, GLSL, dataTexture } from './common.js';
 import { MOGUL, WIND, makeMoguls, makeWind, makeTracks, makePasses } from './snow.js';
 
 export function decodeHeights(img, { lo, scale, n }) {
@@ -151,7 +151,7 @@ function grid({ h, n, size, chunk, strides, dists, skirt, hole, material }) {
     const geos = ids.map(ix => { const g = new THREE.BufferGeometry(); g.setAttribute('position', pos); g.setIndex(ix); g.boundingSphere = sph; return g; });
     const m = new THREE.Mesh(geos[0], material); m.matrixAutoUpdate = false; group.add(m); tiles.push({ m, geos, c, r: chunk * step * .7 });
   }
-  let cut = null; return { group, material, setCut(m) { cut = m; }, update(cam) { const f = U.fineArea.value; for (const t of tiles) { if (cut) t.m.material = f.w && Math.hypot(t.c.x - f.x, t.c.z - f.y) < f.z + t.r + 5 ? cut : material; const d = t.c.distanceTo(cam) - t.r; let l = 0; while (l < dists.length && d > dists[l]) l++; t.m.renderOrder = -.9 + Math.max(0, d) * 1e-6;   // nearest first, so hidden slopes are skipped
+  let cut = null; return { group, material, setCut(m) { cut = m; }, update(cam) { const f = U.fineArea.value; for (const t of tiles) { if (cut) t.m.material = f.w && Math.hypot(t.c.x - f.x, t.c.z - f.y) < f.z + t.r + 5 ? cut : material; const d = t.c.distanceTo(cam) - t.r; let l = 0; while (l < dists.length && d > dists[l] * LOD.k) l++; t.m.renderOrder = -.9 + Math.max(0, d) * 1e-6;   // nearest first, so hidden slopes are skipped
       t.m.geometry = t.geos[l]; } } };
 }
 
@@ -173,13 +173,13 @@ export function buildTerrain(map, img, treeEdge) {
   const hole = (inner, outer) => { const c = map[outer].n - 1, s = map[outer + 'Size'] / c, a = (map[outer + 'Size'] - map[inner + 'Size']) / 2 / s; return [Math.round(a), Math.round(c - a)]; };
   const tex = o => ({ value: dataTexture(o) }), moguls = makeMoguls(), wind = makeWind(), glf = v => v.toFixed(4);
   const fine = { mogulTex: { value: moguls.tex }, windTex: { value: wind.tex }, trackTex: { value: makeTracks() }, passTex: { value: makePasses(map) } };
-  grids.push(grid({ h: H.core, n: map.core.n, size: map.coreSize, chunk: 60, strides: [1, 2, 4, 12], dists: [500, 1500, 5000], skirt: 14, material: make('core', 'CORE', { shadeTex: tex(img.shade), maskTex: tex(img.mask), bumpTex: tex(img.bump), ...fine }) }));
+  grids.push(grid({ h: H.core, n: map.core.n, size: map.coreSize, chunk: 60, strides: [1, 2, 4, 12], dists: [150, 700, 3000], skirt: 14, material: make('core', 'CORE', { shadeTex: tex(img.shade), maskTex: tex(img.mask), bumpTex: tex(img.bump), ...fine }) }));
   const coreMat = grids[0].material; Object.assign(coreMat.defines, { MSIZE: glf(MOGUL.size), MHEIGHT: glf(MOGUL.height), MMID: glf(MOGUL.mid), WSIZE: glf(WIND.size), WHEIGHT: glf(WIND.height), WMID: glf(WIND.mid) });
   const cut = new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { ...coreMat.defines, CUT: 1 }, vertexShader: VERT, fragmentShader: FRAG, uniforms: coreMat.uniforms }); grids[0].setCut(cut);
   const hTex = new THREE.DataTexture(H.core, map.core.n, map.core.n, THREE.RedFormat, THREE.FloatType); hTex.needsUpdate = true;
   const patch = new THREE.Mesh(patchGeometry(60, .4), new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { ...coreMat.defines, PATCH: 1 }, vertexShader: PVERT, fragmentShader: FRAG, uniforms: { ...coreMat.uniforms, hTex: { value: hTex } } })); patch.frustumCulled = false; patch.renderOrder = -.95; patch.visible = false; group.add(patch);
-  grids.push(grid({ h: H.mid, n: map.mid.n, size: map.midSize, chunk: 50, strides: [1, 2, 5], dists: [2500, 7000], skirt: 60, hole: hole('core', 'mid'), material: make('mid', 'MID', { midTex: tex(img.midTex), treeEdge: { value: treeEdge } }) }));
-  grids.push(grid({ h: H.far, n: map.far.n, size: map.farSize, chunk: 50, strides: [1], dists: [], skirt: 300, hole: hole('mid', 'far'), material: make('far', 'FAR', {}) }));
+  grids.push(grid({ h: H.mid, n: map.mid.n, size: map.midSize, chunk: 50, strides: [1, 2, 5], dists: [1800, 5000], skirt: 60, hole: hole('core', 'mid'), material: make('mid', 'MID', { midTex: tex(img.midTex), treeEdge: { value: treeEdge } }) }));
+  grids.push(grid({ h: H.far, n: map.far.n, size: map.farSize, chunk: 50, strides: [1, 2, 5], dists: [14000, 38000], skirt: 300, hole: hole('mid', 'far'), material: make('far', 'FAR', {}) }));
   grids.forEach(g => group.add(g.group));
   const inn = (x, z, k) => Math.abs(x) <= map[k + 'Size'] / 2 && Math.abs(z) <= map[k + 'Size'] / 2;
   const px = (im, c) => (x, z) => { const n = im.width, u = Math.min(Math.max((x / map.coreSize + .5) * n - .5, 0), n - 1.001), v = Math.min(Math.max((z / map.coreSize + .5) * n - .5, 0), n - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, k = (j * n + i) * 4 + c, d = im.data; return ((d[k] * (1 - a) + d[k + 4] * a) * (1 - b) + (d[k + n * 4] * (1 - a) + d[k + n * 4 + 4] * a) * b) / 255; };

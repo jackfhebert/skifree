@@ -1,6 +1,7 @@
 // Shared light, haze and noise, so snow, trees and buildings all sit in the same air.
 import * as THREE from 'three';
 
+export const LOD = { k: 1 };   // under 1 on slow computers: far things get simpler sooner
 export const U = {
   sunDir: { value: new THREE.Vector3(0, 1, 0) },
   sunCol: { value: new THREE.Color(2.45, 2.18, 1.83) },

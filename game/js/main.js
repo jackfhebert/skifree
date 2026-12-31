@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { U, GLSL, setSun, loadPixels } from './common.js';
+import { U, LOD, GLSL, setSun, loadPixels } from './common.js';
 import { buildTerrain } from './terrain.js';
 import { buildTrees } from './trees.js';
 import { buildLifts, buildBuildings, buildRuns, DIFF } from './built.js';
@@ -30,6 +30,7 @@ async function start() {
   const SN = 1024, sunMap = new Uint8Array(SN * SN), sw = img.shade.width; for (let j = 0; j < SN; j++) for (let i = 0; i < SN; i++) sunMap[j * SN + i] = img.shade.data[(Math.floor((j + .5) * sw / SN) * sw + Math.floor((i + .5) * sw / SN)) * 4];
   const sunAt = (x, z) => { const c = map.coreSize, i = Math.floor((x / c + .5) * SN), j = Math.floor((z / c + .5) * SN); return i < 0 || j < 0 || i >= SN || j >= SN ? 1 : sunMap[j * SN + i] / 255; };
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, stencil: true, powerPreference: 'high-performance' });
+  { const g = renderer.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'), chip = x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; $('nochip').hidden = !/swiftshader|llvmpipe|software|basic render/i.test(chip); }   // drawing without the graphics chip is painfully slow
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .60;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(58, 1, .6, 140000); cam.rotation.order = 'YXZ';
   say('Shaping the snow', .65); await pause();
@@ -182,13 +183,21 @@ async function start() {
   });
   addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 
-  let ratio = Math.min(devicePixelRatio, 2);
+  // sharpness: start with a sensible number of pixels, then ease off until it runs smoothly
+  const best = Math.min(devicePixelRatio, 2, Math.max(1, Math.sqrt(2.6e6 / (innerWidth * innerHeight)))); let ratio = best, tries = 0, was = 0, spent = 0, times = [], settled = false;
+  try { ratio = Math.min(best, +sessionStorage.sharp || best); LOD.k = +sessionStorage.far || 1; } catch {}
+  function pace(raw) {
+    if (document.visibilityState !== 'visible' || raw > 1.5) { times = []; spent = 0; return; } if (settled) return; times.push(raw); spent += raw; if (times.length < 50 && (spent < 2.5 || times.length < 6)) return;
+    const mid = times.sort((a, b) => a - b)[times.length >> 1]; times = []; spent = 0; if (mid < .02) { was = 0; return; }   // 50 frames a second is smooth
+    if (was && mid > was * .93 && ++tries > 1) { settled = true; ratio = best; if (Math.abs(mid - 1 / 30) < .001) LOD.k = 1; }   // fewer pixels do not help, as when a phone saves power: stop, and stay sharp
+    else if (ratio > .6) { was = mid; ratio = Math.max(.6, ratio * .8); LOD.k = Math.max(.5, LOD.k * .8); } else settled = true;
+    size(); try { sessionStorage.sharp = ratio; sessionStorage.far = LOD.k; } catch {} }
   const size = () => { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
   let redo = false; addEventListener('resize', () => { size(); redo = true; }); size(); document.body.dataset.mode = 'ski'; begin(0);
   $('prompt').onclick = () => { useLift(); cv.focus(); };
 
   const has = (...k) => k.some(x => keys.has(x)) ? 1 : 0, COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], want = V(0, 0, 0), up = V(0, 1, 0);
-  let last = performance.now(), clock = 0, slow = 0, frames = 0;
+  let last = performance.now(), clock = 0;
   function frame(now) {
     const raw = (now - last) / 1000, dt = Math.max(0, Math.min(raw, .1)); last = now; if ((chart.shown || snacks.shown || players.shown || missions.shown) && !redo) { requestAnimationFrame(frame); return; } redo = false; clock += dt; U.time.value = clock;
     if (S.tosses !== tossed) { tossed = S.tosses; yetis.toss(...S.toss); } yetis.update(dt, cam, S, met); gems.update(dt, cam, mode === 'ski', renderer.domElement.height);
@@ -209,12 +218,11 @@ async function start() {
     if (mode === 'fly') { cam.position.y = Math.max(cam.position.y, terrain.height(cam.position.x, cam.position.z) + 2.6); cam.rotation.set(yaw.p, yaw.y, 0); if (cam.fov !== 58) { cam.fov = 58; cam.updateProjectionMatrix(); } }
     cam.updateMatrixWorld();
     terrain.update(cam.position); trees.update(cam.position); renderer.render(scene, cam); drawTags(); signs.update(dt, mode === 'ski');
-    // drop resolution, not trees, if the computer struggles
-    if (document.visibilityState === 'visible' && raw < 1) { frames++; if (raw > .03) slow++; if (frames === 90) { if (slow > 60 && ratio > .75) { ratio = Math.max(.75, ratio * .8); size(); } frames = slow = 0; } }
+    pace(raw);
     if ((now / 250 | 0) !== ((now - raw * 1000) / 250 | 0)) $('where').textContent = `${Math.round((mode === 'ski' ? S.y : cam.position.y) * 3.28084).toLocaleString('en-US')} ft, facing ${COMPASS[Math.round(((-yaw.y * 180 / Math.PI) % 360 + 360) / 45) % 8]}`;
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame); say('Ready', 1); $('loading').classList.add('done'); setHide(false); touch.start();
-  window.lookTest = { gems, chime, missions, players, rider, guide, chart, snacks, lodges, places, yetis, marks, signs, touch, skiCamera, ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
+  window.lookTest = { pace, sharp: () => [ratio, LOD.k], gems, chime, missions, players, rider, guide, chart, snacks, lodges, places, yetis, marks, signs, touch, skiCamera, ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
 }
 start().catch(e => { console.error(e); $('status').textContent = 'The mountain could not load: ' + e.message; });

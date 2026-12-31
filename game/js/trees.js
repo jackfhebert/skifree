@@ -1,6 +1,6 @@
 // Conifers. Inside the ski area every tree has a mapped position and height; beyond it, forest is scattered from aerial photos.
 import * as THREE from 'three';
-import { U, GLSL, rng } from './common.js';
+import { U, LOD, GLSL, rng } from './common.js';
 
 function fir(tiers, sides, star, trunk) {
   const p = [], nn = [], s = [], ix = [];
@@ -8,25 +8,28 @@ function fir(tiers, sides, star, trunk) {
     const f = t / tiers, y0 = .07 + .90 * f, y1 = Math.min(1, y0 + 1.75 / tiers * (1 - f * .35)), r = (1 - f) ** .85 * (1 - .03 * t) + .03, b = p.length / 3;
     for (let i = 0; i < sides; i++) {
       const a = (i + t * .5) / sides * Math.PI * 2, rr = r * (star && i % 2 ? .62 : 1), dy = star && i % 2 ? .025 : -.012;
-      p.push(Math.cos(a) * rr, y0 + dy, Math.sin(a) * rr); nn.push(Math.cos(a) * .8, .6, Math.sin(a) * .8); s.push(star && i % 2 ? .25 : 1);
+      p.push(Math.cos(a) * rr, y0 + dy, Math.sin(a) * rr); nn.push(Math.cos(a) * .8, .6, Math.sin(a) * .8); s.push(tiers === 1 ? .62 : star && i % 2 ? .25 : 1);
     }
-    p.push(0, y1, 0); nn.push(0, 1, 0); s.push(t === tiers - 1 ? .8 : .15);
+    p.push(0, y1, 0); nn.push(0, 1, 0); s.push(tiers === 1 ? .3 : t === tiers - 1 ? .8 : .15);
     for (let i = 0; i < sides; i++) ix.push(b + i, b + sides, b + (i + 1) % sides);
   }
   if (trunk) { const b = p.length / 3; for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; for (const y of [-.06, .14]) { p.push(Math.cos(a) * .09, y, Math.sin(a) * .09); nn.push(Math.cos(a), 0, Math.sin(a)); s.push(-1); } } for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; ix.push(b + i * 2, b + i * 2 + 1, b + j * 2, b + j * 2, b + i * 2 + 1, b + j * 2 + 1); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g.setAttribute('tip', new THREE.Float32BufferAttribute(s, 1)); g.setIndex(ix); return g;
 }
-const LODS = [fir(8, 14, true, true), fir(5, 7, false, false), fir(2, 5, false, false)];
+const LODS = [fir(8, 14, true, true), fir(6, 10, true, false), fir(5, 7, false, false), fir(2, 5, false, false)], REACH = [150, 300, 700];
 
-const material = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: U,
+// only trees right by the camera need to fade out of its way; the rest skip that, which lets the graphics chip skip hidden ones
+const makeMaterial = near => new THREE.ShaderMaterial({ side: near ? THREE.DoubleSide : THREE.FrontSide, uniforms: U, defines: near ? { NEAR: 1 } : {},
   vertexShader: `attribute vec4 iPos; attribute vec3 iMisc; attribute float tip; varying vec3 vN,vW,vL; varying float vTip,vSun,vSeed,vY;
   void main(){ float a=iMisc.y*6.283, c=cos(a), s=sin(a); mat2 R=mat2(c,s,-s,c); vec3 p=position; 
     p.xz=R*p.xz*iMisc.x*(1.+.25*sin(a*7.+p.y*9.)*p.y); vL=p; p.y*=iPos.w; vL.y=p.y; vec3 n=normal; n.xz=R*n.xz;
     vW=iPos.xyz+p; vN=n; vTip=tip; vSun=iMisc.z; vSeed=iMisc.y; vY=position.y; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
   fragmentShader: GLSL + `varying vec3 vN,vW,vL; varying float vTip,vSun,vSeed,vY;
   void main(){ vec3 n=normalize(vN); float d=distance(vW,cameraPosition);
+    #ifdef NEAR
     if(focus.w>0.){ vec3 r=focus.xyz-cameraPosition; float L=length(r); r/=L; vec3 v=vW-cameraPosition; float k=dot(v,r); if(k>0.&&k<L-.8&&hash(floor(gl_FragCoord.xy)+3.)>smoothstep(.5,1.7,length(v-r*k))) discard; }
     if(d<9. && hash(floor(gl_FragCoord.xy))>smoothstep(2.,9.,d)) discard;   // fade trees that block the camera
+    #endif
     float f=noise(vec2(vL.x*5.+vL.y*3.1,vL.z*5.-vL.y*3.7)+vSeed*40.), f2=noise(vec2(vL.x*15.-vL.y*9.,vL.z*15.+vL.y*11.));
     vec3 a=mix(vec3(.030,.062,.050),vec3(.085,.125,.080),f*.7+.3*fract(vSeed*13.));
     float t=max(vTip,0.), nr=1.-smoothstep(80.,500.,d); float sn=smoothstep(.62,.98,t*.62+f*.30+f2*.28+vY*.08); sn=mix(smoothstep(.55,1.05,t*.75+vY*.35)*.55+.12*fract(vSeed*7.),sn,nr); 
@@ -37,7 +40,7 @@ const material = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: U,
     gl_FragColor=vec4(haze(c,vW),1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
-  }` });
+  }` }), material = makeMaterial(false), closeUp = makeMaterial(true);
 
 export function buildTrees(map, img, terrain, edge) {
   const cells = new Map(), size = 150, group = new THREE.Group(), R = rng(11), C = map.coreSize / 2;
@@ -55,14 +58,18 @@ export function buildTrees(map, img, terrain, edge) {
   for (const a of cells.values()) for (let i = 0; i < a.length; i += 7) { const x = a[i], z = a[i + 2]; if (Math.abs(x) >= C || Math.abs(z) >= C) continue; const k = key(x, z); near.has(k) ? near.get(k).push(x, z, a[i + 3]) : near.set(k, [x, z, a[i + 3]]); }
   for (const m of map.landmarks || []) { const k = key(...m.p); near.has(k) ? near.get(k).push(...m.p, 95) : near.set(k, [...m.p, 95]); }   // a big trunk
   const hit = (x, z, r) => { for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const l = near.get(key(x + i * 8, z + j * 8)); if (l) for (let q = 0; q < l.length; q += 3) { const d = Math.hypot(l[q] - x, l[q + 1] - z), R = r + .12 + l[q + 2] * .012; if (d < R) return { x: l[q], z: l[q + 1], d, R }; } } return null; };
-  const tiles = []; let n = 0;
-  for (const a of cells.values()) {
-    const c = a.length / 7, P = new Float32Array(c * 4), M = new Float32Array(c * 3); let lo = 1e9, hi = -1e9, sx = 0, sz = 0;
-    for (let i = 0; i < c; i++) { P.set(a.slice(i * 7, i * 7 + 4), i * 4); M.set(a.slice(i * 7 + 4, i * 7 + 7), i * 3); const y = a[i * 7 + 1]; lo = Math.min(lo, y); hi = Math.max(hi, y + 50); sx += a[i * 7]; sz += a[i * 7 + 2]; }
-    const cen = new THREE.Vector3(Math.floor(sx / c / size) * size + size / 2, (lo + hi) / 2, Math.floor(sz / c / size) * size + size / 2), sp = new THREE.Sphere(cen, Math.hypot(size * .75, (hi - lo) / 2));
-    const ip = new THREE.InstancedBufferAttribute(P, 4), im = new THREE.InstancedBufferAttribute(M, 3);
-    const geos = LODS.map(b => { const g = new THREE.InstancedBufferGeometry(); g.index = b.index; for (const k in b.attributes) g.setAttribute(k, b.attributes[k]); g.setAttribute('iPos', ip); g.setAttribute('iMisc', im); g.instanceCount = c; g.boundingSphere = sp; return g; });
-    const mesh = new THREE.Mesh(geos[2], material); mesh.matrixAutoUpdate = false; group.add(mesh); tiles.push({ mesh, geos, cen }); n += c;
+  // trees are drawn a 150 m tile at a time; far off, 600 m blocks of them at once
+  const blocks = new Map(), FAR = [fir(2, 5, false, false), fir(1, 4, false, false)]; let n = 0;
+  function tile(a, lods) {
+    const c = a.length / 7, P = new Float32Array(c * 4), M = new Float32Array(c * 3), box = new THREE.Box3(), v = new THREE.Vector3(); for (let i = 0; i < c; i++) { const o = i * 7; for (let k = 0; k < 4; k++) P[i * 4 + k] = a[o + k]; for (let k = 0; k < 3; k++) M[i * 3 + k] = a[o + 4 + k]; box.expandByPoint(v.set(a[o], a[o + 1], a[o + 2])); v.y += 50; box.expandByPoint(v); }
+    const sp = box.getBoundingSphere(new THREE.Sphere()); sp.radius += 5; const ip = new THREE.InstancedBufferAttribute(P, 4), im = new THREE.InstancedBufferAttribute(M, 3);
+    const geos = lods.map(b => { const g = new THREE.InstancedBufferGeometry(); g.index = b.index; for (const k in b.attributes) g.setAttribute(k, b.attributes[k]); g.setAttribute('iPos', ip); g.setAttribute('iMisc', im); g.instanceCount = c; g.boundingSphere = sp; return g; });
+    const mesh = new THREE.Mesh(geos.at(-1), material); mesh.matrixAutoUpdate = false; group.add(mesh); return { mesh, geos, cen: sp.center, r: sp.radius };
   }
-  return { group, count: n, hit, update(cam) { for (const t of tiles) { const q = t.cen.distanceTo(cam); t.mesh.geometry = t.geos[q < 230 ? 0 : q < 700 ? 1 : 2]; } } };
+  for (const [k, a] of cells) { const [i, j] = k.split(',').map(Number), id = Math.floor(i / 4) + ',' + Math.floor(j / 4); if (!blocks.has(id)) blocks.set(id, { all: [], tiles: [] }); const b = blocks.get(id); b.all.push(a); b.tiles.push(tile(a, LODS)); n += a.length / 7; }
+  for (const b of blocks.values()) { b.whole = tile(b.all.flat(), FAR); b.all = null; }
+  return { group, count: n, hit, update(cam) {
+    for (const b of blocks.values()) { const w = b.whole, d = w.cen.distanceTo(cam) - w.r, far = d > 900 * LOD.k; w.mesh.visible = far; if (far) { w.mesh.geometry = w.geos[d < 1500 * LOD.k ? 0 : 1]; w.mesh.renderOrder = -.99 + d * 1e-6; }
+      for (const t of b.tiles) { t.mesh.visible = !far; if (far) continue; const q = t.cen.distanceTo(cam); let l = 0; while (l < REACH.length && q > REACH[l] * (l ? LOD.k : 1)) l++; t.mesh.geometry = t.geos[l]; t.mesh.material = q < t.r + 25 ? closeUp : material; t.mesh.renderOrder = -.99 + q * 1e-6; } } }   // nearest first, after the sky and before the snow they hide
+ };
 }

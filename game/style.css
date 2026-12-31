@@ -143,3 +143,4 @@ body.touch #hud.choosing #mission{display:none}body.touch #treat{top:calc(max(12
 .gem{position:absolute;left:50%;top:40%;translate:-50% 0;font-weight:900;font-size:26px;line-height:1;white-space:pre;color:#fff;-webkit-text-stroke:5px #0a6fd6;paint-order:stroke fill;animation:gem .3s ease-out}.gem.big{font-size:40px;-webkit-text-stroke-color:#8b3dff}@keyframes gem{0%{scale:.6}50%{scale:1.2}100%{scale:1}}@media(prefers-reduced-motion:reduce){.gem{animation:none}}
 @media(orientation:portrait){.gem{top:45%}}
 #sound kbd{display:none}
+#nochip{margin:0;padding:8px 12px;background:#ffe3ef;color:#10243b;border-radius:4px;font-size:14px;line-height:1.25}
