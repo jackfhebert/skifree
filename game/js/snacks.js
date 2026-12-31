@@ -1,9 +1,16 @@
-// Lodges sell snacks for skittles. Each one does something fun for a minute.
-export const SNACKS = [
-  { id: 'cocoa', icon: '☕', name: 'Hot cocoa', cost: 0, does: 'Warm hands: push faster', on: 'Fast push' },
-  { id: 'fries', icon: '🍟', name: 'French fries', cost: 10, does: 'Springy legs: hop way higher', on: 'Big hops' },
-  { id: 'cookie', icon: '🍪', name: 'Giant cookie', cost: 20, does: 'Turns earn double skittles', on: 'Double skittles' },
-];
+// Lodges sell what the real places are known for (see docs/PLAN.md), paid for in skittles. Each one does something fun for a minute.
+const DOES = { push: ['Push faster', 'Fast push'], hop: ['Hop way higher', 'Big hops'], double: ['Turns earn double skittles', 'Double skittles'] };
+const item = (icon, name, cost, id) => ({ icon, name, cost, id, does: DOES[id][0], on: DOES[id][1] });
+export const MENUS = {
+  'Alpental Lodge': ['Tiroler Stube', item('🥣', 'Hot soup', 0, 'push'), item('🍕', 'Pizza slice', 10, 'hop'), item('🍔', 'Grilled burger', 20, 'double')],
+  'West Lodge': ["Stan's Café", item('☕', 'Hot cocoa', 0, 'push'), item('🍗', 'Chicken strips', 10, 'hop'), item('🍔', 'Burger', 20, 'double')],
+  'Central Lodge': ["Timberhouse Café and Coyote's", item('🥣', 'Chili', 0, 'push'), item('🌮', 'Street tacos', 10, 'hop'), item('🍕', 'Pizza', 20, 'double')],
+  'Alpine Lodge': ['Alpine Café and Treats', item('🥣', 'Hot soup', 0, 'push'), item('🥗', 'Salad bar', 10, 'hop'), item('🥐', 'Bakery treat', 20, 'double')],
+  'The Chalet': ['Bavarian beer garden', item('🥨', 'Fresh pretzel', 0, 'push'), item('🌭', 'Bratwurst', 10, 'hop'), item('🧀', 'Cheesy spätzle', 10, 'push'), item('🌀', 'Cinnamon roll', 20, 'double')],
+  'Mountain Commons': ['Brew 62 Café', item('☕', 'Hot cocoa', 0, 'push'), item('🥪', 'Quick sandwich', 10, 'hop'), item('🍪', 'Cookie', 20, 'double')],
+  'Campbell Basin Lodge': ['Grab and go', item('🥗', 'Poke bowl', 0, 'push'), item('🍣', 'Sushi', 10, 'hop'), item('🍕', 'Pizza', 20, 'double')],
+  'Summit House': ['Highest restaurant at Crystal', item('🥣', 'Elk and bison chili', 0, 'push'), item('🐟', 'Fish and chips', 10, 'hop'), item('🍨', 'Huckleberry ice cream', 20, 'double')],
+};
 const LAST = 60;
 
 // The lodges on this mountain, each with a clear spot outside to ski up to
@@ -15,13 +22,13 @@ export function findLodges({ map, ski, trees, names, guide }) {
 }
 
 export function makeSnacks({ ski, lodges, jar, spend, flash, onClose }) {
-  const $ = id => document.getElementById(id), S = ski.s, box = $('snacks'); let left = 0, now = null;
-  const eat = s => { if (jar() < s.cost) return; spend(s.cost); now = s; left = LAST; S.snack = s.id; close(); flash(`${s.icon} ${s.name}! ${s.does.split(': ').pop().replace(/^./, c => c.toUpperCase())}`); };
-  const rows = SNACKS.map(s => { const e = document.createElement('button'); e.innerHTML = '<span></span><b></b><i></i><u></u>'; e.children[0].textContent = s.icon; e.children[1].textContent = s.name; e.children[2].textContent = s.does; e.children[3].textContent = s.cost ? `${s.cost} skittles` : 'Free'; e.onclick = () => eat(s); $('counter').append(e); return e; });
+  const $ = id => document.getElementById(id), S = ski.s, box = $('snacks'); let left = 0, now = null, menu = [];
+  const eat = s => { if (jar() < s.cost) return; spend(s.cost); now = s; left = LAST; S.snack = s.id; close(); flash(`${s.icon} ${s.name}! ${s.does}`); };
+  const row = s => { const e = document.createElement('button'); e.innerHTML = '<span></span><b></b><i></i><u></u>'; e.children[0].textContent = s.icon; e.children[1].textContent = s.name; e.children[2].textContent = s.does; e.children[3].textContent = s.cost ? `${s.cost} skittles` : 'Free'; e.disabled = jar() < s.cost; e.onclick = () => eat(s); return e; };
   $('snackclose').onclick = () => close();
-  function open(l) { box.querySelector('h2').textContent = l.name; box.querySelector('p').textContent = `You have ${jar().toLocaleString('en-US')} skittles`; rows.forEach((e, i) => { e.disabled = jar() < SNACKS[i].cost; }); box.hidden = false; rows[0].focus({ focusVisible: false }); }
+  function open(l) { let where; [where, ...menu] = MENUS[l.name]; box.querySelector('h2').textContent = l.name; box.querySelector('p').textContent = `${where}. You have ${jar().toLocaleString('en-US')} skittles`; $('counter').replaceChildren(...menu.map(row)); box.hidden = false; $('counter').firstChild.focus({ focusVisible: false }); }
   function close() { box.hidden = true; onClose(); }
   const nearby = () => S.mode === 'ski' && Math.hypot(S.vx, S.vz) < 4 ? lodges.find(l => l.here(S.x, S.z)) || null : null;
   function tick(dt) { if (now && (left -= dt) <= 0) { now = null; S.snack = null; } $('treat').hidden = !now; if (now) $('treat').textContent = `${now.icon} ${now.on} ${Math.ceil(left)}s`; }
-  return { open, close, nearby, tick, eat: id => eat(SNACKS.find(s => s.id === id)), get shown() { return !box.hidden; }, get left() { return left; } };
+  return { open, close, nearby, tick, eat: i => eat(menu[i]), get shown() { return !box.hidden; }, get left() { return left; } };
 }

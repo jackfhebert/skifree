@@ -46,9 +46,10 @@ export const MOUNTAINS = {
       ['Top of Chair 6', down(C, 30, 14, 14), on(lx, lz, 40)]]; } },
 };
 // Pick from the address (#west) or the main screen. "Change mountain" comes back here.
-export function choose() {
+export function choose(players) {
   const id = location.hash.slice(1); if (MOUNTAINS[id]) return Promise.resolve(id);
   const box = document.getElementById('pick'), load = document.getElementById('loading'); load.classList.add('picking');
+  const me = document.getElementById('me'), say = () => { me.firstChild.textContent = players.now.name; me.style.setProperty('--c', players.now.coat); }; say(); me.onclick = () => players.open(say);
   return new Promise(done => { for (const [k, m] of Object.entries(MOUNTAINS)) { const b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('span'); n.textContent = m.name; s.textContent = m.blurb; b.append(n, s); b.onclick = () => { load.classList.remove('picking'); try { history.replaceState(null, '', '#' + k); } catch {} done(k); }; box.append(b); } box.firstElementChild.focus({ focusVisible: false }); });
 }
 export function change() { try { history.replaceState(null, '', location.pathname + location.search); } catch {} location.reload(); }

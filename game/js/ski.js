@@ -59,10 +59,10 @@ export function makeSkier({ map, terrain, trees, lifts, home }) {
         s.vx -= G * gx / k * dt; s.vz -= G * gz / k * dt;
         let f = s.vx * fx + s.vz * fz, lx = s.vx - f * fx, lz = s.vz - f * fz; const l = Math.hypot(lx, lz), keep = Math.exp(-dt * 4.2), lost = l * (1 - keep);
         s.slip = l; lx *= keep; lz *= keep; f += Math.sign(f || 1) * lost * .45;              // a carved turn keeps some of its speed
-        if (i.go) { const up = Math.max(0, G * (gx * fx + gz * fz) / k); const warm = s.snack === 'cocoa'; if (f < (warm ? 9 : 5)) f += ((warm ? 5.5 : 3.2) + Math.min(up, 3.4)) * dt; }   // skate on flats and up small rises
+        if (i.go) { const up = Math.max(0, G * (gx * fx + gz * fz) / k); const warm = s.snack === 'push'; if (f < (warm ? 9 : 5)) f += ((warm ? 5.5 : 3.2) + Math.min(up, 3.4)) * dt; }   // skate on flats and up small rises
         if (f < 0 && gx * fx + gz * fz > 0) f = f > -1.2 ? 0 : f * Math.exp(-dt * 6);   // pointing uphill, the edges hold: no rolling backwards
         s.vx = f * fx + lx; s.vz = f * fz + lz; const n = Math.hypot(s.vx, s.vz), drag = .3 + n * n * (.0185 - .0115 * s.tuck) + s.brake * (8.5 + n * .1) + s.bumps * n * .07; const q = Math.max(0, 1 - drag * dt / Math.max(n, .001)); s.vx *= q; s.vz *= q;
-        if (i.hop) { s.vy = Math.max(s.vy, 0) + (s.snack === 'fries' ? 7.6 : 4.6); s.grounded = false; s.y += .06; s.air = .06; }
+        if (i.hop) { s.vy = Math.max(s.vy, 0) + (s.snack === 'hop' ? 7.6 : 4.6); s.grounded = false; s.y += .06; s.air = .06; }
       }
     }
     s.x += s.vx * dt; s.z += s.vz * dt; s.vy -= G * dt; s.y += s.vy * dt;

@@ -91,11 +91,21 @@ steep real terrain being hard for kids (add steering help on steep runs).
 - **Scope:** Alpental only and Alpine Meadows only, plus Crystal. Neighbouring
   areas (Summit West, Olympic Valley) are scenery, not skiable.
 - **Text:** use real run names, signs and stats freely.
-- Yetis live across the boundary rope on every mountain. Cross it and the nearest
-  one throws you back in, without a crash. Landmark trees (`landmarks` in a
-  mountain's settings) get signs, a place in the lift finder and 100 skittles.
-- Trail map (M, or the Map button): the real mountain from above with the lodge at
-  the bottom. Pick any run, lift or lodge and the guide works out which lifts to ride
-  and leads you there. Places no trail reaches say so.
-- Snacks: ski up to a lodge (`snacks` in `mountains.js`). Cocoa is free (faster push),
-  fries cost 10 skittles (big hops), a cookie costs 20 (double skittles), a minute each.
+- Yetis teem across the boundary rope on every mountain (1,900 to 3,500 of them). Cross
+  it and the nearest one runs over and tosses you back inside, without a crash. Others
+  wander the runs: pass close for a high five (10 skittles), bump one and it flops over.
+- Landmark trees (`landmarks` in a mountain's settings) get signs, a place in the lift
+  finder and 100 skittles.
+- Trail map (M, or the Map button): the real mountain from above, turned so straight ahead
+  is up, with the skier in the middle. Pick any run, lift or lodge and "Guide me" leads there.
+- Players (C, or "Change player"): name, skis or snowboard, coat, pants and helmet colors,
+  tutu, unicorn horn. Each has their own jar of skittles, saved only on that device.
+- Snacks: ski up to a lodge (`snacks` in `mountains.js`, menus in `snacks.js`). Prices and
+  powers are made up; the food is what the real place is known for:
+  - Alpental, West and Central: summitatsnoqualmie.com/dining (Tiroler Stube, Stan's Café,
+    Timberhouse Café in the Central Lodge, Coyote's).
+  - The Chalet and Alpine Lodge: palisadestahoe.com, dining and après. Alpine Lodge's page
+    lists only soup, a salad bar and a bakery.
+  - Crystal: from search results for crystalmountainresort.com/things-to-do/dining and
+    reviews. The page itself could not be read, so check these. The cocoa, sandwich and
+    cookie at Mountain Commons are guesses at its "coffee and quick items".

@@ -1,4 +1,4 @@
-// The trail map: the real mountain from above, turned so the lodge is at the bottom, with a guide to any run.
+// The trail map: the real mountain from above, turned the way you are looking with you in the middle, and a guide to any run.
 import { DIFF } from './built.js';
 import { liftName } from './guide.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -16,10 +16,10 @@ export function makePlaces({ map, ski, terrain, landmarks, lodges }) {
   return out;
 }
 
-export function makeTrailMap({ map, img, ski, places, plan, trip, home, names, onGo, onClose }) {
+export function makeTrailMap({ map, img, ski, places, plan, trip, facing, names, onGo, onClose }) {
   const $ = id => document.getElementById(id), box = $('map'), cv = $('chart'), g = cv.getContext('2d'), S = ski.s, C = map.coreSize;
-  const up = Math.abs(home.dir0.x) > Math.abs(home.dir0.z) ? [Math.sign(home.dir0.x), 0] : [0, Math.sign(home.dir0.z)], right = [-up[1], up[0]];
-  const turn = (x, z) => [x * right[0] + z * right[1], -(x * up[0] + z * up[1])], B = map.boundary.map(p => turn(...p)), xs = B.map(p => p[0]), ys = B.map(p => p[1]), lim = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  let up = [0, -1], right = [1, 0], lim = [0, 1, 0, 1]; const turn = (x, z) => [x * right[0] + z * right[1], -(x * up[0] + z * up[1])];
+  const face = h => { up = [-Math.sin(h), -Math.cos(h)]; right = [-up[1], up[0]]; const B = map.boundary.map(p => turn(...p)), xs = B.map(p => p[0]), ys = B.map(p => p[1]); lim = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]; };   // straight ahead is up
   let W = 0, H = 0, D = 1, k = .1, fit = .1, cx = 0, cy = 0, picked = null, way = null, land = null, raf = 0; const at = (x, z) => { const [a, b] = turn(x, z); return [(a - cx) * k + W / 2, (b - cy) * k + H / 2]; };
   function paint() {   // the snow, the woods and the shadows
     const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const q = c.getContext('2d'), im = q.createImageData(N, N), look = (t, i, j, ch) => { const n = t.width; return t.data[(((j + .5) * n / N | 0) * n + ((i + .5) * n / N | 0)) * 4 + ch] / 255; };
@@ -27,7 +27,8 @@ export function makeTrailMap({ map, img, ski, places, plan, trip, home, names, o
     q.putImageData(im, 0, 0); return c;
   }
   const size = () => { D = Math.min(devicePixelRatio, 2); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * D; cv.height = H * D; fit = Math.min((W - 24) / (lim[1] - lim[0]), (H - 40) / (lim[3] - lim[2])); };
-  const keep = () => { k = clamp(k, fit * .9, 1.2); const hold = (c, a, b, w) => { const p = w / 2 / k - 50 / k; return b - a < p * 2 ? (a + b) / 2 : clamp(c, a + p, b - p); }; cx = hold(cx, lim[0], lim[1], W); cy = hold(cy, lim[2], lim[3], H); };
+  const keep = () => { k = clamp(k, fit * .9, 1.2); cx = clamp(cx, lim[0], lim[1]); cy = clamp(cy, lim[2], lim[3]); };
+  const center = () => { [cx, cy] = turn(S.x, S.z); keep(); redraw(); };
   const line = (pts, c, w, dash = []) => { g.beginPath(); pts.forEach((p, i) => { const q = at(...p); i ? g.lineTo(...q) : g.moveTo(...q); }); g.strokeStyle = c; g.lineWidth = w; g.setLineDash(dash); g.stroke(); g.setLineDash([]); };
   function draw() {
     raf = 0; if (box.hidden) return; land ||= paint(); g.setTransform(D, 0, 0, D, 0, 0); g.fillStyle = '#c3d4e4'; g.fillRect(0, 0, W, H); g.lineJoin = g.lineCap = 'round'; const wide = clamp(k / .25, .7, 1.8);
@@ -74,9 +75,9 @@ export function makeTrailMap({ map, img, ski, places, plan, trip, home, names, o
   cv.onpointerup = e => { const was = on.delete(e.pointerId); if (was && !on.size && moved < 8) tap(...spot(e)); }; cv.onpointercancel = e => on.delete(e.pointerId);
   cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0015), ...spot(e)); }, { passive: false });
   const list = $('find'); for (const [kind, title] of [['run', 'Runs'], ['lift', 'Lifts'], ['snack', 'Snacks'], ['mark', 'Landmarks']]) { const o = document.createElement('optgroup'); o.label = title; for (const p of places.filter(p => p.kind === kind).sort((a, b) => a.name.localeCompare(b.name))) { const e = document.createElement('option'); e.value = places.indexOf(p); e.textContent = p.name; o.append(e); } if (o.children.length) list.append(o); }
-  list.onchange = () => pick(places[list.value] || null, true); $('zin').onclick = () => zoom(1.6); $('zout').onclick = () => zoom(1 / 1.6); $('mapclose').onclick = () => close(); $('guide').onclick = () => { const p = trip()?.name === picked.name ? null : picked; close(); onGo(p); };
+  list.onchange = () => pick(places[list.value] || null, true); $('locate').onclick = () => { face(facing()); size(); center(); }; $('zin').onclick = () => zoom(1.6); $('zout').onclick = () => zoom(1 / 1.6); $('mapclose').onclick = () => close(); $('guide').onclick = () => { const p = trip()?.name === picked.name ? null : picked; close(); onGo(p); };
   addEventListener('resize', () => { if (!box.hidden) { size(); keep(); redraw(); } });
-  function open() { box.hidden = false; on.clear(); size(); pick(trip() || null); size(); k = Math.min(fit * 1.7, Math.max((W - 24) / (lim[1] - lim[0]), (H - 40) / (lim[3] - lim[2]))); [cx, cy] = turn(S.x, S.z); keep(); $('mapclose').focus({ focusVisible: false }); document.fonts?.ready.then(redraw); }
+  function open() { box.hidden = false; on.clear(); face(facing()); pick(trip() || null); size(); k = Math.max(fit, Math.min(W, H) / 1500); center(); $('mapclose').focus({ focusVisible: false }); document.fonts?.ready.then(redraw); }
   function close() { box.hidden = true; onClose(); }
   return { open, close, pick, tap, at, get shown() { return !box.hidden; }, get picked() { return picked; }, get way() { return way; } };
 }
