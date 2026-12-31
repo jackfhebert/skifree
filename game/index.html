@@ -18,12 +18,14 @@
   <div id="starts"></div>
   <div id="places"></div>
   <div id="rides"></div>
-  <div id="toggles"><button id="mode"><kbd>V</kbd>Fly around</button><button id="jacket"><kbd>C</kbd>Jacket and jar</button><button id="names" aria-pressed="false"><kbd>N</kbd>Names and runs</button><button id="change"><kbd>M</kbd>Change mountain</button><button id="again">Back to the top</button><button id="hide"><kbd>H</kbd>Hide panels</button></div>
+  <div id="toggles"><button id="mode"><kbd>V</kbd>Fly around</button><button id="jacket"><kbd>C</kbd>Jacket and jar</button><button id="names" aria-pressed="false"><kbd>N</kbd>Names and runs</button><button id="change">Change mountain</button><button id="again">Back to the top</button><button id="hide"><kbd>H</kbd>Hide panels</button></div>
 </nav>
 <section id="hud" aria-live="off">
   <div id="run" hidden><i></i><span></span></div>
   <div id="signs" hidden><p></p><div></div></div>
-  <button id="finder" hidden title="Find another lift"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 12h-6v10H9V12H3z"/></svg><b></b><i></i><kbd>L</kbd></button>
+  <button id="finder" hidden title="Find another lift"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 12h-6v10H9V12H3z"/></svg><b></b><i></i><kbd>L</kbd><u></u></button>
+  <div id="treat" hidden></div>
+  <button id="mapbtn"><kbd>M</kbd>Map</button>
   <div id="msg" hidden></div>
   <button id="prompt" hidden><kbd>F</kbd><span></span></button>
   <div id="candy"><b id="jar">0</b> skittles<small>Last turn <span id="last">0</span></small></div>
@@ -35,7 +37,14 @@
   <div class="ski"><button data-hold="hop">Hop</button><button data-hold="brake">Brake</button><button data-hold="go">Go</button></div>
   <div class="fly"><button data-hold="fast">Fast</button><button data-hold="down">Down</button><button data-hold="up">Up</button></div>
 </div>
-<footer hidden><p class="ski"><b>← →</b> steer, <b>↑</b> push or tuck, <b>↓</b> brake, <b>Space</b> hop, <b>F</b> ride lift, <b>L</b> find another lift, <b>R</b> back to the top, <b>drag</b> to look around. <b>Turns earn skittles:</b> steeper, rounder and bumpier is worth more, up to 100. Each jacket color has its own jar</p><p class="fly"><b>Drag</b> to look, <b>W A S D</b> to fly, <b>E</b> up, <b>Q</b> down, <b>Shift</b> faster, <b>scroll</b> to change speed</p>
+<section id="map" role="dialog" aria-label="Trail map" hidden>
+  <div class="bar"><select id="find" aria-label="Find a run, lift or snack"><option value="">Find a run, lift or snack</option></select><button id="mapclose">Close</button></div>
+  <canvas id="chart" aria-label="Trail map. Drag to move, tap a run to find it."></canvas>
+  <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">&minus;</button></div>
+  <div id="card" aria-live="polite" hidden><div><i></i><b></b></div><p id="how"></p><button id="guide">Guide me</button></div>
+</section>
+<section id="snacks" role="dialog" aria-label="Snacks" hidden><div><h2></h2><p></p><div id="counter"></div><button id="snackclose">No thanks</button></div></section>
+<footer hidden><p class="ski"><b>← →</b> steer, <b>↑</b> push or tuck, <b>↓</b> brake, <b>Space</b> hop, <b>F</b> ride lift, <b>L</b> find another lift, <b>M</b> trail map, <b>R</b> back to the top, <b>drag</b> to look around. <b>Turns earn skittles:</b> steeper, rounder and bumpier is worth more, up to 100. Each jacket color has its own jar</p><p class="fly"><b>Drag</b> to look, <b>W A S D</b> to fly, <b>E</b> up, <b>Q</b> down, <b>Shift</b> faster, <b>scroll</b> to change speed</p>
 <p class="credit">Terrain: USGS 3DEP. Photos: USDA NAIP. Trees: Meta and WRI canopy height map. Lifts and runs: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p></footer>
 <script type="module" src="js/main.js"></script>
 </body>
