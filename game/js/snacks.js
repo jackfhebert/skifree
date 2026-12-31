@@ -1,5 +1,5 @@
 // Lodges sell what the real places are known for (see docs/PLAN.md), paid for in skittles. Each one does something fun for a minute.
-const DOES = { push: ['Push faster', 'Fast push'], hop: ['Hop way higher', 'Big hops'], double: ['Turns earn double skittles', 'Double skittles'] };
+const DOES = { push: ['Push faster', 'Fast push'], hop: ['Hop way higher', 'Big hops'], double: ['Turns earn double skittles', 'Double skittles'], star: ['Star power: no crashes', 'Star power'], home: ['Rides you back to the base'] };
 const item = (icon, name, cost, id) => ({ icon, name, cost, id, does: DOES[id][0], on: DOES[id][1] });
 export const MENUS = {
   'Alpental Lodge': ['Tiroler Stube', item('🥣', 'Hot soup', 0, 'push'), item('🍕', 'Pizza slice', 10, 'hop'), item('🍔', 'Grilled burger', 20, 'double')],
@@ -7,6 +7,7 @@ export const MENUS = {
   'Central Lodge': ["Timberhouse Café and Coyote's", item('🥣', 'Chili', 0, 'push'), item('🌮', 'Street tacos', 10, 'hop'), item('🍕', 'Pizza', 20, 'double')],
   'Alpine Lodge': ['Alpine Café and Treats', item('🥣', 'Hot soup', 0, 'push'), item('🥗', 'Salad bar', 10, 'hop'), item('🥐', 'Bakery treat', 20, 'double')],
   'The Chalet': ['Bavarian beer garden', item('☕', 'Hot cocoa', 0, 'push'), item('☕', 'Coffee', 5, 'push'), item('🌀', 'Cinnamon roll', 20, 'double'), item('🍬', 'Skittles', 5, 'hop'), item('🥨', 'Fresh pretzel', 0, 'push'), item('🌭', 'Bratwurst', 10, 'hop'), item('🧀', 'Cheesy spätzle', 10, 'push')],
+  'Upper Bench House': ['Come on in', item('☕', 'Hot cocoa', 0, 'push'), item('🍪', 'Cookies', 5, 'hop'), { ...item('🛁', 'Hot tub', 10, 'double'), task: 'Soak in the hot tub' }, { ...item('🎮', 'Nintendo', 10, 'star'), task: 'Play Nintendo' }, { ...item('🚐', 'Shuttle to the lifts', 0, 'home'), skip: true }],
   'Mountain Commons': ['Brew 62 Café', item('☕', 'Hot cocoa', 0, 'push'), item('🥪', 'Quick sandwich', 10, 'hop'), item('🍪', 'Cookie', 20, 'double')],
   'Campbell Basin Lodge': ['Grab and go', item('🥗', 'Poke bowl', 0, 'push'), item('🍣', 'Sushi', 10, 'hop'), item('🍕', 'Pizza', 20, 'double')],
   'Summit House': ['Highest restaurant at Crystal', item('🥣', 'Elk and bison chili', 0, 'push'), item('🐟', 'Fish and chips', 10, 'hop'), item('🍨', 'Huckleberry ice cream', 20, 'double')],
@@ -21,9 +22,9 @@ export function findLodges({ map, ski, trees, names, guide }) {
     return best ? [{ name, base: { x: best[1], z: best[2] }, here: (x, z) => near(x, z, b.pts) < 14 }] : []; });
 }
 
-export function makeSnacks({ ski, lodges, jar, spend, flash, onClose, free = () => false, onEat = () => {} }) {
+export function makeSnacks({ ski, lodges, jar, spend, flash, onClose, home = () => {}, free = () => false, onEat = () => {} }) {
   const $ = id => document.getElementById(id), S = ski.s, box = $('snacks'); let left = 0, now = null, menu = [], at = null; const price = s => free(at, s) ? 0 : s.cost;
-  const eat = s => { if (jar() < price(s)) return; spend(price(s)); now = s; left = LAST; S.snack = s.id; close(); flash(`${s.icon} ${s.name}! ${s.does}`); onEat(at, s); };
+  const eat = s => { if (jar() < price(s)) return; if (s.id === 'home') { close(); return home(); } spend(price(s)); now = s; left = LAST; S.snack = s.id; close(); flash(`${s.icon} ${s.name}! ${s.does}`); onEat(at, s); };
   const row = s => { const e = document.createElement('button'); e.innerHTML = '<span></span><b></b><i></i><u></u>'; e.children[0].textContent = s.icon; e.children[1].textContent = s.name; e.children[2].textContent = s.does; e.children[3].textContent = free(at, s) ? 'Mission' : s.cost ? `${s.cost} skittles` : 'Free'; e.classList.toggle('want', free(at, s)); e.disabled = jar() < price(s); e.onclick = () => eat(s); return e; };
   $('snackclose').onclick = () => close();
   function open(l) { let where; at = l; [where, ...menu] = MENUS[l.name]; box.querySelector('h2').textContent = l.name; box.querySelector('p').textContent = `${where}. You have ${jar().toLocaleString('en-US')} skittles`; $('counter').replaceChildren(...menu.map(row)); box.hidden = false; $('counter').firstChild.focus({ focusVisible: false }); }

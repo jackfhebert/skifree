@@ -36,7 +36,7 @@ export function makeSkier({ map, terrain, trees, lifts, home }) {
   const midStop = () => { const r = s.ride, m = r?.l.stop; return m && r.s > m.at * .45 && r.s < m.at - 2 ? m : null; };   // close enough to choose the mid station
   function unload() { const l = s.ride.l, m = midStop(); l.boost = 1; startAt(m || l); s.arrivals++; }
   function leaveLift() { if (s.ride) s.ride.l.boost = 1; s.ride = null; if (s.mode === 'lift') s.mode = 'ski'; }
-  function crash(kind) { if (s.mode === 'crash') return; s.mode = 'crash'; s.crashT = 0; s.crashes++; const L = CRASH_LINES[kind]; say(L[s.crashes % L.length], 'crash'); }
+  function crash(kind) { if (s.mode === 'crash') return; if (s.snack === 'star') { s.safe = Math.max(s.safe, .8); return say('Star power! Bounced right off'); } s.mode = 'crash'; s.crashT = 0; s.crashes++; const L = CRASH_LINES[kind]; say(L[s.crashes % L.length], 'crash'); }
 
   function sub(dt, i) {
     const [gx, gz] = s.g = slope(s.x, s.z); const k = 1 + gx * gx + gz * gz; s.safe = Math.max(0, s.safe - dt);

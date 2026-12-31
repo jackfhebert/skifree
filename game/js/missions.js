@@ -17,7 +17,7 @@ export function makeMissions({ area, ski, terrain, guide, places, lodges, signs,
   const MAKE = {
     run: ({ p, pts }) => ({ kind: 'run', key: 'run:' + p.name, icon: p.diff, title: `Ski ${p.name}`, pay: PAY[p.diff] || 500, to: p, pts, stage: 0, i: 0 }),
     link: ([a, b, far]) => ({ kind: 'link', key: `link:${a.name}>${b.name}`, icon: '🚡', title: `Ride ${short(a)}, then ski to the ${liftName(b)}`, pay: Math.min(900, 300 + Math.round(far / 300) * 50), a, b, to: placeOf(a), stage: 0 }),
-    snack: ([l, s]) => ({ kind: 'snack', key: `snack:${l.name}:${s.name}`, icon: s.icon, title: `Get ${/s$|soup|pizza|chili|sushi|cocoa|cream|chips/i.test(s.name) && !/slice/.test(s.name) ? 'the' : 'a'} ${s.name.replace(/^./, c => c.toLowerCase())} at ${l.name}`, pay: 400, lodge: l, snack: s, to: places.find(p => p.kind === 'snack' && p.name === l.name), stage: 0 }),
+    snack: ([l, s]) => ({ kind: 'snack', key: `snack:${l.name}:${s.name}`, icon: s.icon, title: s.task ? `${s.task} at ${l.name}` : `Get ${/s$|soup|pizza|chili|sushi|cocoa|cream|chips/i.test(s.name) && !/slice/.test(s.name) ? 'the' : 'a'} ${s.name.replace(/^./, c => c.toLowerCase())} at ${l.name}`, pay: 400, lodge: l, snack: s, to: places.find(p => p.kind === 'snack' && p.name === l.name), stage: 0 }),
     mark: p => ({ kind: 'mark', key: 'mark:' + p.name, icon: '🥦', title: `Find the ${p.name}`, pay: 500, to: p, stage: 0 }),
     five: () => ({ kind: 'five', key: 'five', icon: '🖐️', title: `High five ${FIVES} yetis`, pay: 400, n: 0, stage: 0 }),
     gem: () => ({ kind: 'gem', key: 'gem', icon: '💎', title: `Grab ${GEMS} snow gems`, pay: 300, n: 0, stage: 0 }),
@@ -28,7 +28,7 @@ export function makeMissions({ area, ski, terrain, guide, places, lodges, signs,
   // pick one the guide can lead to, new ones first, near ones first
   function find(list, make, not = []) { const pool = [...list].sort(() => Math.random() - .5).map(make).filter(m => !not.includes(m.key)); pool.sort((a, b) => done(a) - done(b)); let near = 2500; for (const m of pool.slice(0, 12)) { near += 500; if (!m.to) return m; const p = guide.plan(m.to.lift || m.to, ...here()); if (p && !m.to.lost && !m.to.off && p.cost < near) return m; } return null; }
   function deal() {
-    const old = offers.map(m => m.key), easy = r => /novice|easy|intermediate/.test(r.p.diff), marks = places.filter(p => p.kind === 'mark'), treats = lodges.flatMap(l => (MENUS[l.name] || []).slice(1).map(s => [l, s])); linked ||= links();
+    const old = offers.map(m => m.key), easy = r => /novice|easy|intermediate/.test(r.p.diff), marks = places.filter(p => p.kind === 'mark'), treats = lodges.flatMap(l => (MENUS[l.name] || []).slice(1).filter(s => !s.skip).map(s => [l, s])); linked ||= links();
     const a = find(runs.filter(easy), MAKE.run, old), b = find(runs.filter(r => !easy(r)), MAKE.run, old), last = Math.random() < .4 ? any([MAKE.five, MAKE.gem])() : marks.length && Math.random() < .35 ? find(marks, MAKE.mark) : find(treats, MAKE.snack, old);
     offers = [a, find(linked, MAKE.link, old), last || MAKE.five(), b].filter(Boolean);
   }

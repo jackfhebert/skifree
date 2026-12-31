@@ -1,6 +1,7 @@
 // The silly side: yetis teeming across the boundary rope, a few wandering the runs, and landmark trees to ski to.
 import * as THREE from 'three';
-import { rng } from './common.js';
+import { rng, U, litMaterial } from './common.js';
+import { merge } from './built.js';
 import { detailMaterial, yetiParts, broccoli, rough } from './models.js';
 
 // About 3 m tall, facing -z like the skier. `all` live across the rope, `strays` wander about on the runs.
@@ -46,6 +47,34 @@ export function buildYetis(map, terrain, trees, inside, chairs = []) {
 // A giant old juniper that looks just like a piece of broccoli
 export function buildLandmarks(map, terrain) {
   const group = new THREE.Group(); if (map.landmarks) { const g = broccoli(), mat = detailMaterial({ snow: .35 });
-    for (const m of map.landmarks) { const mesh = new THREE.Mesh(g, mat); mesh.position.set(m.p[0], terrain.height(...m.p), m.p[1]); mesh.scale.setScalar(m.h / 15); group.add(mesh); } }
-  return { group, list: (map.landmarks || []).map(m => ({ name: m.name, landmark: true, h: m.h, base: new THREE.Vector3(m.p[0], terrain.height(...m.p), m.p[1]) })) };
+    for (const m of map.landmarks) if (!m.house) { const mesh = new THREE.Mesh(g, mat); mesh.position.set(m.p[0], terrain.height(...m.p), m.p[1]); mesh.scale.setScalar(m.h / 15); group.add(mesh); } }
+  for (const q of map.houses || []) group.add(cabin(terrain, map.buildings.find(b => b.name === q.name)));
+  for (const q of map.houses || []) if (q.tub) group.add(hotTub(terrain, ...q.tub));
+  return { group, list: (map.landmarks || []).map(m => ({ name: m.name, landmark: true, house: !!m.house, h: m.h, base: new THREE.Vector3(m.p[0], terrain.height(...m.p), m.p[1]) })) };
+}
+
+// A steaming cedar hot tub on a little deck
+function hotTub(terrain, x, z) {
+  const g = new THREE.Group(), y = Math.max(...[[-2, -2], [2, -2], [-2, 2], [2, 2]].map(([a, b]) => terrain.height(x + a, z + b))) + .12, C = (...a) => new THREE.CylinderGeometry(...a), cedar = 0x9a5f38, at = (a, b, c) => new THREE.Matrix4().makeTranslation(a, b, c), parts = [[new THREE.BoxGeometry(4.6, 1.6, 4.6), 0x6e4a30, at(0, -.8, 0)], [C(1.25, 1.2, .95, 20, 1, true), cedar, at(0, .47, 0)], [new THREE.TorusGeometry(1.25, .1, 6, 24).rotateX(Math.PI / 2), 0x7a4a2c, at(0, .95, 0)], [new THREE.BoxGeometry(1.1, .28, .5), cedar, at(0, .14, 1.55)], [C(1.262, 1.232, .07, 20, 1, true), 0x2b2f36, at(0, .7, 0)], [C(1.25, 1.22, .07, 20, 1, true), 0x2b2f36, at(0, .25, 0)]];
+  g.add(new THREE.Mesh(merge(parts), litMaterial(0))); const water = new THREE.Mesh(new THREE.CircleGeometry(1.2, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5fd0dc })); water.position.y = .84; g.add(water);
+  const n = 26, s = new THREE.BufferGeometry(), p = new Float32Array(n * 3), k = new Float32Array(n); for (let i = 0; i < n; i++) { const a = i * 2.4, r = Math.sqrt(i / n); p.set([Math.cos(a) * r, .9, Math.sin(a) * r], i * 3); k[i] = i / n; } s.setAttribute('position', new THREE.BufferAttribute(p, 3)); s.setAttribute('k', new THREE.BufferAttribute(k, 1));
+  const steam = new THREE.Points(s, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { time: U.time }, vertexShader: 'attribute float k; uniform float time; varying float a; void main(){ float t=fract(time*.16+k*7.3); vec3 q=position+vec3(sin(time*.7+k*40.)*.25*t+t*.7,t*2.6,cos(time*.6+k*30.)*.25*t); a=smoothstep(0.,.15,t)*(1.-t); vec4 v=modelViewMatrix*vec4(q,1.); gl_Position=projectionMatrix*v; gl_PointSize=min(160.,(.5+t*1.1)*700./-v.z); }', fragmentShader: 'varying float a; void main(){ gl_FragColor=vec4(1.,1.,1.,a*.4*smoothstep(1.,0.,length(gl_PointCoord-.5)*2.)); }' })); steam.frustumCulled = false; g.add(steam);
+  g.position.set(x, y, z); return g;
+}
+
+// A house worth stopping at: timber walls, a steep snowy roof, lit windows and a deck, on the real footprint. The door faces the slope you ski in from (+z).
+function cabin(terrain, b) {
+  const xs = b.pts.map(p => p[0]), zs = b.pts.map(p => p[1]), x = (Math.min(...xs) + Math.max(...xs)) / 2, z = (Math.min(...zs) + Math.max(...zs)) / 2, w = Math.max(...xs) - Math.min(...xs) - .8, d = Math.max(...zs) - Math.min(...zs) - 1.6, hs = b.pts.map(p => terrain.height(...p)), y = Math.max(...hs), low = Math.min(...hs) - y - 1, g = new THREE.Group(), parts = [], glow = [];
+  const at = (a, b, c) => new THREE.Matrix4().makeTranslation(a, b, c), B = (w, h, d, c, X, Y, Z) => parts.push([new THREE.BoxGeometry(w, h, d), c, at(X, Y, Z)]), wall = 0x8a5a36, dark = 0x5a3a26, trim = 0x2f4a3a, tall = 5.4, rise = 4.2, over = .9;
+  B(w, .9 - low, d, 0x7d7f84, 0, (.9 + low) / 2, 0); B(w - .1, tall - .9, d - .1, wall, 0, (tall + .9) / 2, 0); for (let i = 0; i < 9; i++) B(w, .07, d, dark, 0, 1.3 + i * .5, 0);
+  for (const s of [-1, 1]) for (const e of [-1, 1]) B(.35, tall, .35, dark, s * w / 2, tall / 2, e * d / 2);
+  const tri = (...v) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(v.flat(), 3)); q.computeVertexNormals(); return q; }, a = w / 2, k = d / 2;
+  parts.push([tri([-a, tall, k], [a, tall, k], [0, tall + rise, k], [a, tall, -k], [-a, tall, -k], [0, tall + rise, -k]), 0x9c6a42]);   // gables
+  const len = Math.hypot(a + over, rise * (a + over) / a), tilt = Math.atan2(rise, a), slab = (t, c, up, more) => { for (const s of [-1, 1]) parts.push([new THREE.BoxGeometry(len, t, d + 2.2 + more), c, new THREE.Matrix4().makeRotationZ(-s * tilt).setPosition(s * (a + over) / 2 + s * Math.sin(tilt) * up, tall + rise - rise * (a + over) / a / 2 + Math.cos(tilt) * up, 0)]); }; slab(.2, trim, .1, 0); slab(.45, 0xeef3f9, .42, -.15);
+  B(1.1, 3.4, 1.1, 0x77726c, w * .27, tall + rise - .4, -d * .2); B(1.3, .3, 1.3, 0xeef3f9, w * .27, tall + rise + 1.4, -d * .2);
+  B(w + 1, .25, 2.4, dark, 0, .55, k + 1.2); B(w + 1, 1.6 - low, .2, dark, 0, (low - 1.6) / 2 + .45, k + 2.3); for (const X of [-a - .4, -a * .45, a * .45, a + .4]) B(.12, 1, .12, dark, X, 1.15, k + 2.3); for (const s of [-1, 1]) B(a * .55 + .4, .1, .12, dark, s * (a * .725 + .2), 1.62, k + 2.3);
+  B(1.15, 2.2, .12, trim, 0, 1.8, k + .03);
+  const pane = (W, H, X, Y, Z, ry = 0) => { B(ry ? .1 : W + .3, H + .3, ry ? W + .3 : .1, 0xf1ede2, X, Y, Z); glow.push([new THREE.PlaneGeometry(W, H), 0xffffff, new THREE.Matrix4().makeRotationY(ry).setPosition(X + Math.sin(ry) * .07, Y, Z + Math.cos(ry) * .07)]); };
+  for (const s of [-1, 1]) { pane(1.7, 1.4, s * a * .56, 2.2, k + .02); pane(1.5, 1.2, s * a * .5, 4.4, k + .02); for (const Z of [-k * .5, k * .45]) { pane(1.4, 1.3, s * a, 2.3, Z, s * Math.PI / 2); pane(1.3, 1.1, s * a, 4.4, Z, s * Math.PI / 2); } pane(1.7, 1.4, s * a * .5, 2.2, -k - .02, Math.PI); } pane(1.7, 1.5, 0, tall + 1.3, k + .02);
+  g.add(new THREE.Mesh(merge(parts), litMaterial(0)), new THREE.Mesh(merge(glow), new THREE.MeshBasicMaterial({ color: 0xffd98a }))); g.position.set(x, y, z); return g;
 }

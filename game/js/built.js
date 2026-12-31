@@ -65,6 +65,7 @@ export function buildLifts(map, terrain) {
 export function buildBuildings(map, terrain) {
   const parts = [], wall = [0x5b4636, 0x6e5a48, 0x4d5358, 0x7a6a58, 0x574a40];
   map.buildings.forEach((b, k) => {
+    if (map.houses?.some(h => h.name === b.name)) return;   // drawn as a landmark, in fun.js
     const P = b.pts, hs = P.map(([x, z]) => terrain.height(x, z)), lo = Math.min(...hs) - 1, top = Math.max(lo + 1 + b.h * .8, hs.reduce((a, c) => a + c) / hs.length + b.h), pos = [];
     const cx = P.reduce((a, p) => a + p[0], 0) / P.length, cz = P.reduce((a, p) => a + p[1], 0) / P.length, big = b.h > 8, col = wall[k % wall.length];
     const tri = (...v) => { for (const a of v) pos.push(...a); }, geo = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos.splice(0), 3)); g.computeVertexNormals(); return g; };

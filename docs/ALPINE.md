@@ -52,3 +52,11 @@ OpenStreetMap draws the boundary almost on the crest from the top of Summit, pas
 Side country northeast of Scott Peak, reached along the ridge past Promised Land; it comes out by the houses below the base ([SnowBrains](https://snowbrains.com/some-of-the-secrets-that-make-alpine-meadows-ca-a-must-ski-destination/), [tour article](https://snowbrains.com/squaw-valley-l-alpine-meadows-begins-lift-accessed-guided-backcountry-tours/)). In reality it is outside the ski area. No map of it was found, so the edges (`side_country`), the two lines down, the way home and the gates (`extra_runs`, `gates` in `pipeline/alpine.json`) follow the terrain and are our own. The lanes are cleared 15 m wide to suit kids; the forest around them is from the aerial data.
 
 The Chalet's cocoa, coffee, cinnamon rolls and skittles were asked for by the family.
+
+## Upper Bench House
+A family request: a house in the neighborhood below Munchkins, reached from Scott. To fit it, the detailed map grew from 4.2 to 5.4 km and its centre moved 600 m north, so every hand-placed z in `pipeline/alpine.json` is 600 larger than before. The street address is deliberately not written anywhere in the game or these docs.
+
+- `Munchkins Traverse` crosses the bowl from Promised Land to the craggy knob; `Munchkins Couloirs` are two chutes down its north side to the house; `Upper Bench Trail` is the gentle way from the bottom of the bowl. The lines follow the terrain and are our own.
+- The house (`houses`, drawn by `cabin` in `game/js/fun.js`) stands on its real footprint; its look and the hot tub are invented.
+- It is about 50 m lower than the base, so its menu has a free shuttle back.
+- Trees well outside the rope are thinned (`thin_scenery`) to keep the larger map fast.
