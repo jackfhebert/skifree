@@ -47,6 +47,20 @@ export function makeFigure(mat = detailMaterial()) {
   f.seat = () => J.hipL.y - .1;
   f.rest = (seated = false) => { const b = f.board, A = J.hipL.distanceTo(J.kneeL), B = J.kneeL.distanceTo(J.ankleL), up = seated ? J.hipL.y - .04 - B * .97 - J.ankleL.y : 0, fore = seated ? J.hipL.z - A * .97 + .05 - J.ankleL.z : 0; body.rotation.set(0, 0, 0); body.position.set(0, 0, 0); stance.rotation.y = b ? seated ? -.2 : -1.42 : 0; plank.rotation.y = b ? seated ? 1.5 : 1.42 : 0; plank.position.set(0, up, fore); upper.position.y = HANG; upper.rotation.set(seated ? .42 : b ? -.05 : 0, b && !seated ? .4 : 0, 0); f.look(b && !seated ? .85 : 0);
     arms.forEach((a, i) => { a.rotation.set(seated ? -.15 : b ? .35 : 0, 0, b ? (i ? 1 : -1) * .42 : 0); a.userData.bend = 0; }); legs.forEach((l, i) => { const k = i ? 1 : -1; l.rotation.set(0, 0, b ? k * .13 : 0); l.position.set(k * (b ? .27 : .15), up, fore); }); f.solve(); };
+  // Skating along on flats and uphill. k: how much (0 to 1); p: where in the stride; steep: 0 on the flat, 1 on a real climb.
+  const ease = u => u * u * (3 - 2 * u), stride = q => { const u = (q / (2 * Math.PI) % 1 + 1) % 1; return u < .5 ? [ease(u * 2), 0] : [1 - ease(u * 2 - 1), Math.sin((u - .5) * 2 * Math.PI)]; };   // [how far the push has gone, how high the foot is lifted]
+  f.skate = (k, p, steep) => {
+    const mix = (a, b) => a + (b - a) * k;
+    if (f.board) {   // front foot strapped in, back foot out and kicking beside the board
+      const [push, lift] = stride(p), yaw = mix(-1.42, -.62), c = Math.cos(-yaw), s = Math.sin(-yaw), put = (o, x, y, z) => o.position.set(x * c + z * s, y, -x * s + z * c), lean = .2 * k; stance.rotation.y = yaw; body.position.z -= lean; body.position.x += .07 * k; plank.rotation.y = -yaw; put(plank, -.07 * k, 0, lean);
+      put(legs[0], -.07 * k, 0, -.27 + lean); legs[0].rotation.y = -1.42 - yaw; put(legs[1], mix(0, .2), lift * .17 * k, mix(.27, -.12 + push * (.66 - .2 * steep)) + lean); legs[1].rotation.set((push - .4) * -.45 * k * (1 - lift * .5), mix(-1.42, -.12) - yaw, mix(.13, 0));
+      upper.position.y -= (.05 + .05 * Math.sin(p)) * k; upper.rotation.set(upper.rotation.x - (.2 + .12 * steep) * k, mix(upper.rotation.y, .5 + Math.sin(p) * .12), upper.rotation.z); f.look(mix(.85, .14)); arms.forEach((a, i) => { a.rotation.x = mix(a.rotation.x, -.12 + (i ? -1 : 1) * Math.cos(p) * -.45); a.rotation.z = mix(a.rotation.z, (i ? 1 : -1) * .16); a.userData.bend = .35 * k; });
+    } else {   // skis in a V, pushing off one inside edge and then the other
+      const V = .27 + .15 * steep, wide = .12, sway = Math.sin(p) * .15 * k; body.position.x -= sway; body.rotation.z += Math.sin(p) * .07 * k; upper.rotation.z -= Math.sin(p) * .1 * k;
+      legs.forEach((l, i) => { const m = i ? 1 : -1, [push, lift] = stride(p + i * Math.PI); l.position.set(mix(l.position.x, m * (.25 + wide * push)) + sway, lift * (.13 + .05 * steep) * k, (push * .24 - .1 - steep * .06 * (1 - push)) * k); l.rotation.set(lift * .16 * k, mix(l.rotation.y, -m * V), m * (.05 + .16 * push) * k); });
+      const pull = (1 - Math.cos(p * 2 + .6)) / 2; upper.position.y += (.03 - .04 * pull) * k; upper.rotation.x -= (.06 + .16 * pull + .08 * steep) * k; arms.forEach((a, i) => { a.rotation.x = mix(a.rotation.x, .5 - pull * .95); a.rotation.z = mix(a.rotation.z, (i ? 1 : -1) * .1); a.userData.bend = (.3 - .25 * pull) * k; }); f.look(0);
+    }
+  };
   f.dress({ ride: 'ski', coat: '#e4572e', pants: '#1d2229', helmet: '#1d2229' }); f.rest(); return f;
 }
 export function makeRider(terrain, sunAt = () => 1) {
@@ -79,18 +93,21 @@ export function makeRider(terrain, sunAt = () => 1) {
   function sprinkle(s, k) { for (let j = 0; j < 3 + k * 1.3; j++) { const c = cs[ci++ % M], a = Math.random() * 6.28, f = 1 + Math.random() * 2; c.t = 1.5; c.p.set(s.x, s.y + 1.1, s.z); c.v.set(s.vx * .85 + Math.cos(a) * f, 3 + Math.random() * 3.2, s.vz * .85 + Math.sin(a) * f); c.r.set(a, a * 3, a * 7); } }
   function moveCandy(dt) { cs.forEach((c, i) => { if (c.t <= 0) return; c.t -= dt; c.v.y -= 8 * dt; c.p.addScaledVector(c.v, dt); c.r.x += dt * 7; c.r.z += dt * 5; c.p.y = Math.max(c.p.y, terrain.height(c.p.x, c.p.z) + .05); candy.setMatrixAt(i, cm.compose(c.p, cq.setFromEuler(c.r), c1.setScalar(c.t > 0 ? Math.min(1, c.t * 3) : 0))); }); candy.instanceMatrix.needsUpdate = true; }
 
-  const up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3(0, 1, 0), nq = new THREE.Quaternion(), yq = new THREE.Quaternion(), e = new THREE.Euler(); let squash = 0, crouch = 0, last = 'ski', wob = 0;
+  const up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3(0, 1, 0), nq = new THREE.Quaternion(), yq = new THREE.Quaternion(), e = new THREE.Euler(); let squash = 0, crouch = 0, last = 'ski', wob = 0, skating = 0, steep = 0, step = 0;
   function update(s, dt) {
     moveCandy(dt); wob += dt; const v = Math.hypot(s.vx, s.vz), gnd = terrain.height(s.x, s.z);
     n.lerp(e.isEuler && s.grounded && s.mode !== 'lift' ? new THREE.Vector3(-s.g[0], 1, -s.g[1]).normalize() : up, Math.min(1, dt * (s.grounded ? 14 : 2.5))).normalize(); nq.setFromUnitVectors(up, n); yq.setFromAxisAngle(up, s.h); group.quaternion.copy(nq).multiply(yq); group.position.set(s.x, s.y + .03, s.z);
     const B = fig.board; fig.rest(s.mode === 'lift');
+    if (s.mode !== 'ski') skating = 0;
     if (s.mode === 'lift') { group.quaternion.copy(yq); body.position.set(0, -.52 - fig.seat(), -.17 - .16); legs.forEach((l, i) => { l.rotation.x = B ? 0 : Math.sin(wob * 1.6 + i * 2.2) * .03; }); fig.plank.rotation.x = 0; }
     else if (s.mode === 'crash') { body.position.y = .45; body.rotation.set(-s.spin * .9, s.spin * .35, s.spin * .5); arms.forEach((a, i) => a.rotation.set(-1.4, 0, (i ? 1 : -1) * (1.5 + Math.sin(s.spin * 2)))); if (!B) legs.forEach((l, i) => l.rotation.set(Math.sin(s.spin + i * 2) * .7, 0, (i ? 1 : -1) * .55)); }
     else {
       const air = s.air > .15; crouch += ((air ? .5 : s.tuck * .85 + Math.min(.3, v * .012)) - crouch) * Math.min(1, dt * 8); const roll = s.turn * Math.min(.62, v * .042);
       body.rotation.z = roll; if (B) { body.rotation.y = -s.brake * 1.15 - s.turn * .1; upper.rotation.set(-crouch * .4, .4 + s.brake * .5, 0); } else upper.rotation.set(.06 - crouch * .75, -s.turn * .12, -roll * .45); const lump = terrain.height(s.x, s.z) - terrain.base(s.x, s.z); squash += (lump * s.bumps - squash) * Math.min(1, dt * 18); upper.position.y = HANG - crouch * .2 - Math.max(-.12, squash * .5); upper.rotation.x -= Math.max(0, squash) * .5;
       if (!B) legs.forEach((l, i) => { const k = i ? 1 : -1; l.rotation.y = k * s.brake * .42; l.position.x = k * (.15 + s.brake * .2); l.rotation.x = air ? .22 : 0; });
-      const skate = v < 5 && s.pushing ? Math.sin(wob * 6) : 0; arms.forEach((a, i) => { a.rotation.x = B ? .35 + (i ? -1 : 1) * s.turn * .25 : -crouch * .35 + skate * .5; a.rotation.z = (i ? 1 : -1) * (air ? .8 : B ? .5 + Math.min(.4, v * .02) : .04); }); if (skate && B) body.rotation.y = skate * .22; if (skate && !B) legs.forEach((l, i) => l.rotation.y = (i ? -1 : 1) * .25);
+      arms.forEach((a, i) => { a.rotation.x = B ? .35 + (i ? -1 : 1) * s.turn * .25 : -crouch * .35; a.rotation.z = (i ? 1 : -1) * (air ? .8 : B ? .5 + Math.min(.4, v * .02) : .04); });
+      const climb = -(s.g[0] * Math.sin(s.h) + s.g[1] * Math.cos(s.h)), go = s.pushing && !air && s.brake < .3 && climb > -.12 && v < 6.5; skating += ((go ? 1 : 0) - skating) * Math.min(1, dt * (go ? 7 : 5)); steep += (Math.min(1, Math.max(0, climb / .4)) - steep) * Math.min(1, dt * 4);
+      if (skating > .02) { step += dt * (4.6 + 1.2 * steep); fig.skate(skating, step, steep); } else step = 0;
       if (s.safe > 0 && last === 'crash') upper.rotation.y = Math.sin(wob * 14) * .3;   // shake the snow off
     }
     fig.solve();

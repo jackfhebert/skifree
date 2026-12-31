@@ -41,3 +41,6 @@ December 2026: "Head left off Scott Chair and travel north along the
 ridgeline"). The aerial photo does not show which crown it is, so the spot in
 `pipeline/alpine.json` (`landmarks`) is an estimate on the rocky ledges there,
 to be corrected by someone who has stood next to it.
+
+## Trees
+The satellite tree-height map misses many small and widely spaced firs, most noticeably around Three Sisters. With `photo_crowns` on, the builder also picks out single firs from the 1 m USGS aerial photo (dark but still green; rock shade and brush are left out). It adds about 32,600 trees inside and just around the ski area, off the runs. Their heights are estimates.

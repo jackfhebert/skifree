@@ -29,6 +29,15 @@ def naip(name, size, n):
          f'&bboxSR={EPSG}&imageSR={EPSG}&size={n},{n}&format=tiff&bandIds=0,1,2,3&f=image', f'{RAW}/naip_{name}.tif', 120)
     return f'naip {name}'
 
+def naip1():   # the same photo at 1 m, in tiles, for picking out single trees
+    import numpy as np, tifffile
+    n = C['core_size']; k = 4; t = n // k; x0, _, _, y1 = box(n); o = np.zeros((n, n, 4), 'u1')
+    for i in range(k):
+        for j in range(k):
+            curl(f'https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox={x0+i*t},{y1-(j+1)*t},{x0+(i+1)*t},{y1-j*t}'
+                 f'&bboxSR={EPSG}&imageSR={EPSG}&size={t},{t}&format=tiff&bandIds=0,1,2,3&f=image', f'{RAW}/naip1.tif', 60); o[j*t:(j+1)*t, i*t:(i+1)*t] = tifffile.imread(f'{RAW}/naip1.tif')[..., :4]
+    np.save(f'{RAW}/naip1.npy', o); return 'naip 1 m'
+
 def osm():
     t = Transformer.from_crs(EPSG, 4326, always_xy=True); x0, y0, x1, y1 = box(C['core_size'])
     w, s = t.transform(x0, y0); e, n = t.transform(x1, y1); b = f'{s},{w},{n},{e}'
@@ -59,6 +68,7 @@ def area():
 if os.path.exists(f"{RAW}/area.json"): area = lambda: "boundary (kept)"
 jobs = [lambda: dem('core', C['core_size'], 2), lambda: dem('mid', C['mid_size'], 12), lambda: dem('far', C['far_size'], 160),
         lambda: naip('core', C['core_size'], C['core_size'] // 2), lambda: naip('mid', C['mid_size'], 1200), osm, area]
+if C.get('photo_crowns'): jobs.append(naip1)
 bad = 0
 with cf.ThreadPoolExecutor(7) as ex:
     for f in cf.as_completed([ex.submit(j) for j in jobs]):

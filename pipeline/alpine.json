@@ -15,6 +15,7 @@
  },
  "boundary_relations": [6704136],
  "treeline": 2650,
+ "photo_crowns": true,
  "lake": 1897.89,
  "names": {
   "note": "run names and symbols from the resort trail maps, by OpenStreetMap way id; spots are named places with no line of their own (metres east and south of the centre)",

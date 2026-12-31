@@ -101,6 +101,13 @@ fy, fx = np.nonzero((chm > 7) & (near > 2.6)); s = rng.random(len(fy)) < 1/34; f
 iy, ix, ht = np.r_[iy, fy], np.r_[ix, fx], np.r_[ht, chm[fy, fx]*rng.uniform(.55, .95, len(fy))]
 if 'thin_scenery' in C:                                  # fewer trees well outside the boundary, where nobody skis
     ring = raster(lambda d, q: d.polygon(q(area.buffer(200).exterior.coords), 255)) > 0; s = ring[iy, ix] | (rng.random(len(ix)) < C['thin_scenery']); iy, ix, ht = iy[s], ix[s], ht[s]*np.where(ring[iy[s], ix[s]], 1, 1.12)
+if C.get('photo_crowns'):                                 # single firs the canopy map missed, picked out of a 1 m aerial photo: dark, but still green (rock shade is grey, brush is bright)
+    n1 = np.load(f'{RAW}/naip1.npy').astype('f4'); g1 = nd.gaussian_filter(n1, (.6, .6, 0)); l1 = g1[..., :3].mean(-1); v1 = (g1[..., 3]-g1[..., 0])/(g1[..., 3]+g1[..., 0]+1); green = (2*g1[..., 1]-g1[..., 0]-g1[..., 2])/(g1[..., :3].sum(-1)+1)
+    con = (l1 < 66) & (v1 > .13) & (green > .035); q1 = nd.gaussian_filter(np.where(con, np.clip(84-n1[..., :3].mean(-1), 0, 60), 0), .8); wide = nd.gaussian_filter(con.astype('f4'), 3)
+    old = np.zeros((N, N), bool); old[np.clip(iy, 0, N-1).astype(int), np.clip(ix, 0, N-1).astype(int)] = True; gap = nd.distance_transform_edt(~old)
+    zone = raster(lambda d, q: d.polygon(q(area.buffer(120).exterior.coords), 255)) > 0
+    py, px = np.nonzero((q1 == nd.maximum_filter(q1, 5)) & (q1 > 14) & (gap > 3) & zone & ~clear); hh = np.clip(5+13*wide[py, px]+rng.normal(0, 1.6, len(py)), 4, 22)
+    print('single firs from the photo', len(py)); iy, ix, ht = np.r_[iy, py], np.r_[ix, px], np.r_[ht, np.maximum(hh, chm[py, px])]
 tx = ix+rng.random(len(ix))-H; tz = iy+rng.random(len(iy))-H; ht = np.clip(ht, 3, 50)
 print('trees', len(tx), 'of which filled from photo', len(my), 'height pct', np.percentile(ht, [5, 50, 95]).round(1))
 
