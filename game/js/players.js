@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { U, setSun } from './common.js';
 import { makeFigure } from './rider.js';
 
-export const COLORS = [['Orange', '#e4572e'], ['Red', '#c4161c'], ['Pink', '#e83f8e'], ['Purple', '#7a3fc4'], ['Blue', '#1a56c4'], ['Sky', '#1fa3dc'], ['Teal', '#0f8f83'], ['Green', '#2fa84f'], ['Lime', '#a5d32a'], ['Yellow', '#f2b705'], ['White', '#eef1f4'], ['Black', '#1d2229']];
-const NEW = { name: '', kid: 'boy', ride: 'ski', coat: '#e4572e', pants: '#1d2229', helmet: '#1d2229', tutu: false, horn: false, skittles: 0, missions: 0 }, HEX = /^#[0-9a-f]{6}$/i, $ = id => document.getElementById(id);
-const clean = p => ({ ...NEW, ...p, name: String(p.name || 'Skier').slice(0, 14), kid: p.kid === 'girl' ? 'girl' : 'boy', ride: p.ride === 'board' ? 'board' : 'ski', tutu: p.tutu === true, horn: p.horn === true, skittles: Math.max(0, +p.skittles || 0), missions: Math.max(0, +p.missions || 0), done: Array.isArray(p.done) ? p.done.filter(d => typeof d === 'string') : [], ...Object.fromEntries(['coat', 'pants', 'helmet'].map(k => [k, HEX.test(p[k]) ? p[k] : NEW[k]])) });
+export const COLORS = [['Orange', '#e8763c'], ['Red', '#c93a3e'], ['Pink', '#e273a0'], ['Purple', '#7460b8'], ['Blue', '#3468b4'], ['Sky', '#62b1d8'], ['Teal', '#24908c'], ['Green', '#4e9c62'], ['Lime', '#b2c84c'], ['Yellow', '#f0ba3e'], ['White', '#f0f2f4'], ['Black', '#2a303c']];
+const ONCE = {'#e4572e': '#e8763c', '#c4161c': '#c93a3e', '#e83f8e': '#e273a0', '#7a3fc4': '#7460b8', '#1a56c4': '#3468b4', '#1fa3dc': '#62b1d8', '#0f8f83': '#24908c', '#2fa84f': '#4e9c62', '#a5d32a': '#b2c84c', '#f2b705': '#f0ba3e', '#eef1f4': '#f0f2f4', '#1d2229': '#2a303c'};   // colours saved by earlier versions
+const NEW = { name: '', kid: 'boy', ride: 'ski', coat: '#e8763c', pants: '#2a303c', helmet: '#f0f2f4', tutu: false, horn: false, skittles: 0, missions: 0 }, HEX = /^#[0-9a-f]{6}$/i, $ = id => document.getElementById(id);
+const clean = p => ({ ...NEW, ...p, name: String(p.name || 'Skier').slice(0, 14), kid: p.kid === 'girl' ? 'girl' : 'boy', ride: p.ride === 'board' ? 'board' : 'ski', tutu: p.tutu === true, horn: p.horn === true, skittles: Math.max(0, +p.skittles || 0), missions: Math.max(0, +p.missions || 0), done: Array.isArray(p.done) ? p.done.filter(d => typeof d === 'string') : [], ...Object.fromEntries(['coat', 'pants', 'helmet'].map(k => [k, HEX.test(p[k]) ? ONCE[p[k]] || p[k] : NEW[k]])) });
 
 export function makePlayers() {
   let list = [], now = 0, onClose = null, onChange = () => {}, editing = null, draft = null, sure = false; const box = $('player');
@@ -17,7 +18,7 @@ export function makePlayers() {
   let view = null, raf = 0, t = 0, last = 0;
   function preview() {
     if (!view) { const cv = $('model'), r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = .62; if (U.sunDir.value.y === 1) setSun({ azimuth: 150, altitude: 38 }); const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, .1, 50), fig = makeFigure(); scene.add(fig.body); view = { r, scene, cam, fig, cv }; }
-    const { r, scene, cam, fig, cv } = view, w = cv.clientWidth, h = cv.clientHeight; if (!w) return; r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(w, h, false); cam.aspect = w / h; const d = Math.max(4, 3.2 / Math.min(1, w / h)); cam.position.set(0, 1.35, d); cam.lookAt(0, .87, 0); cam.updateProjectionMatrix(); fig.dress(draft); fig.rest();
+    const { r, scene, cam, fig, cv } = view, w = cv.clientWidth, h = cv.clientHeight; if (!w) return; r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(w, h, false); cam.aspect = w / h; const d = Math.max(3.5, 3 / Math.min(1, w / h)); cam.position.set(0, 1.2, d); cam.lookAt(0, .78, 0); cam.updateProjectionMatrix(); fig.dress(draft); fig.rest();
     const sun = U.sunDir.value; fig.body.rotation.set(0, (fig.board ? -1.15 : 2.7) + Math.sin(t * .7) * .75, 0); const keep = sun.clone(); sun.set(.45, .55, .7).normalize(); r.render(scene, cam); sun.copy(keep);
   }
   const spin = n => { raf = 0; if (box.hidden || $('editor').hidden) return; t += Math.min(.05, (n - last) / 1000 || 0); last = n; preview(); raf = requestAnimationFrame(spin); };

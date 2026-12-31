@@ -119,4 +119,6 @@ steep real terrain being hard for kids (add steering help on steep runs).
     reviews. The page itself could not be read, so check these. The cocoa, sandwich and
     cookie at Mountain Commons are guesses at its "coffee and quick items".
 
-**Speed and riders:** distant forests are drawn in 600 m blocks and distant mountains with fewer triangles; the game lowers its own sharpness when frames take over 20 ms. Players can be a man (short hair) or a woman (braids and her own jacket and hip shape).
+**Speed:** distant forests are drawn in 600 m blocks and distant mountains with fewer triangles; the game lowers its own sharpness when frames take over 20 ms.
+
+**The rider's look:** modelled on what good ski games do (Steep, Shredders, Lonely Mountains: Snow Riders): a bold, simple shape in loose clothes, a low active stance, clean surfaces, goggles over a simple face, and skis and poles that match the coat. Players choose a man or a woman (braids and a closer cut). `data/people/*.bin` are made by `tools/rider/bake.py male female` (run from the repository with PEOPLE set) from MakeHuman body data, which is CC0 (public domain). In the game, `solve()` in `rider.js` bends the hips, knees and elbows to follow the skis.
