@@ -1,14 +1,9 @@
 // Skiing: physics, crashes, lifts and the boundary. No drawing here, so it can be tested on its own.
 // Heading 0 faces north (-z) and grows to the left, the same as the camera.
 import { makeTurns } from './turns.js';
+import { makeBag } from './lines.js';
 const G = 9.81, STEP = 1 / 120;
-export const YETI_LINES = ['The yeti threw you back!', 'Yeti says: my side, your side', 'Yeti toss! Stay inside the orange rope', 'That yeti has a good arm', 'You are not on the yeti\'s guest list'];
-export const CRASH_LINES = {
-  tree: ['Tree 1, you 0', 'You hugged a tree', 'The tree did not move', 'Tree says hi'],
-  fall: ['Yard sale!', 'That was a big one', 'Ski patrol gives it a 9.5', 'Flat landing, flat skier'],
-  wall: ['The lodge is closed that way', 'Doors are on the other side'],
-};
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export function makeSkier({ map, terrain, trees, lifts, home }) {
   const H = terrain.height, M = terrain.base, B = map.boundary, chairs = lifts.filter(l => l.seat), towers = chairs.flatMap(l => l.clearances);
@@ -18,9 +13,9 @@ export function makeSkier({ map, terrain, trees, lifts, home }) {
   const slope = (x, z, r = 2.2) => [(M(x + r, z) - M(x - r, z)) / (2 * r), (M(x, z + r) - M(x, z - r)) / (2 * r)];
   const steep = (x, z) => Math.hypot(...slope(x, z, 3));
 
-  const s = { mode: 'ski', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, h: 0, turn: 0, brake: 0, tuck: 0, air: 0, slip: 0, crashT: 0, spin: 0, safe: 0, ride: null, msg: null, speed: 0, drop: 0, top: 0, crashes: 0, home: null, arrivals: 0, g: [0, 0], sprinkles: 0, bestTurn: 0, award: null, tosses: 0, toss: null, snack: null };
+  const s = { mode: 'ski', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, h: 0, turn: 0, brake: 0, tuck: 0, air: 0, slip: 0, crashT: 0, spin: 0, safe: 0, ride: null, msg: null, speed: 0, drop: 0, top: 0, crashes: 0, home: null, arrivals: 0, g: [0, 0], sprinkles: 0, bestTurn: 0, award: null, tosses: 0, toss: null, snack: null, jump: null, landed: null, square: 0 };
   const turns = makeTurns(s, slope, (x, z) => trees.hit(x, z, 3.5), terrain.bumps);
-  const say = (text, kind = 'note') => s.msg = { text, kind, id: (s.msg?.id || 0) + 1 };
+  const line = makeBag(), say = (text, kind = 'note') => s.msg = { text, kind, id: (s.msg?.id || 0) + 1 };
 
   function place(x, z, h, v = 0) { turns.reset(); Object.assign(s, { mode: 'ski', x, z, y: H(x, z), h, vx: -Math.sin(h) * v, vz: -Math.cos(h) * v, vy: 0, turn: 0, air: 0, slip: 0, crashT: 0, spin: 0, safe: 1.5, ride: null, grounded: true, bumps: 0, hold: false, glide: 0 }); s.g = slope(x, z); }
   // From a lift top, face whichever way drops most without a cliff, a rope or a tree in the way.
@@ -36,7 +31,7 @@ export function makeSkier({ map, terrain, trees, lifts, home }) {
   const midStop = () => { const r = s.ride, m = r?.l.stop; return m && r.s > m.at * .45 && r.s < m.at - 2 ? m : null; };   // close enough to choose the mid station
   function unload() { const l = s.ride.l, m = midStop(); l.boost = 1; startAt(m || l); s.arrivals++; }
   function leaveLift() { if (s.ride) s.ride.l.boost = 1; s.ride = null; if (s.mode === 'lift') s.mode = 'ski'; }
-  function crash(kind) { if (s.mode === 'crash') return; if (s.snack === 'star') { s.safe = Math.max(s.safe, .8); return say('Star power! Bounced right off'); } s.mode = 'crash'; s.crashT = 0; s.crashes++; const L = CRASH_LINES[kind]; say(L[s.crashes % L.length], 'crash'); }
+  function crash(kind) { if (s.mode === 'crash') return; if (s.snack === 'star') { s.safe = Math.max(s.safe, .8); return say(line('star')); } s.mode = 'crash'; s.crashT = 0; s.crashes++; say(line(kind), 'crash'); }
 
   function sub(dt, i) {
     const [gx, gz] = s.g = slope(s.x, s.z); const k = 1 + gx * gx + gz * gz; s.safe = Math.max(0, s.safe - dt);
@@ -47,7 +42,10 @@ export function makeSkier({ map, terrain, trees, lifts, home }) {
       if (s.crashT > 1.5 && (v < 2.5 && st < 1 || s.crashT > 7)) { const [x, z] = clearSpot(s.x, s.z), d = s.drop; place(x, z, bestWay(x, z)); s.drop = d; s.safe = 2; return; }
     } else {
       // turning: quick at low speed, calmer when fast
-      const v = Math.hypot(s.vx, s.vz), rate = (s.grounded ? 2.5 - .9 * clamp(v / 22, 0, 1) : 1.3); s.turn += (i.steer - s.turn) * Math.min(1, dt * 9); s.h += s.turn * rate * dt;
+      const v = Math.hypot(s.vx, s.vz), rate = (s.grounded ? 2.5 - .9 * clamp(v / 22, 0, 1) : s.air > .3 && s.jump && !s.jump.toss ? 4.6 : 1.3); s.turn += (i.steer - s.turn) * Math.min(1, dt * 9); s.h += s.turn * rate * dt;
+      // in the air: steer to spin, let go and the skis swing back to where you are flying. A crooked landing after a spin is straightened out for you
+      const off = v > 3 ? wrap(Math.atan2(-s.vx, -s.vz) - s.h) : 0, J = s.jump; if (!s.grounded && J) { J.spin += s.turn * rate * dt; J.tuck += (i.go ? 1 : 0) * dt; J.high = Math.max(J.high || 0, s.y - H(s.x, s.z)); if (!i.steer && Math.abs(J.spin) > .6) s.h += off * Math.min(1, dt * 5); }
+      if (s.square > 0) { s.square -= dt; if (s.grounded) s.h += off * Math.min(1, dt * 12); }
       s.brake += ((i.brake ? 1 : 0) - s.brake) * Math.min(1, dt * 8); s.tuck += ((i.go && v > 6 ? 1 : 0) - s.tuck) * Math.min(1, dt * 6);
       // rolling off the ramp: coast to a stop unless you push or brake
       if (s.glide) { if (i.go || i.hop || i.brake) s.glide = 0; else { s.glide -= (s.vx * -Math.sin(s.h) + s.vz * -Math.cos(s.h) < s.glide * .7 ? 7 : .55) * dt;   // turning across the ramp scrubs to a stop
@@ -65,20 +63,22 @@ export function makeSkier({ map, terrain, trees, lifts, home }) {
         if (i.hop) { s.vy = Math.max(s.vy, 0) + (s.snack === 'hop' ? 7.6 : 4.6); s.grounded = false; s.y += .06; s.air = .06; }
       }
     }
+    if (!s.grounded && !s.jump && s.mode === 'ski') s.jump = { x: s.x, z: s.z, y: s.y, spin: 0, tuck: 0, high: 0 };
     s.x += s.vx * dt; s.z += s.vz * dt; s.vy -= G * dt; s.y += s.vy * dt;
     const g = H(s.x, s.z), [ax, az] = slope(s.x, s.z, 1.6), flat = ax * s.vx + az * s.vz, along = (H(s.x + s.vx * .03, s.z + s.vz * .03) - H(s.x - s.vx * .03, s.z - s.vz * .03)) / .06, sv = flat + (along - flat) * .3;   // legs soak up most of each bump
     s.bumps = terrain.bumps(s.x, s.z);
     if (s.y <= g) {
       const hitV = (sv - s.vy) / Math.sqrt(1 + ax * ax + az * az);
-      if (s.mode === 'ski' && s.air > .35 && hitV > 11.5 && !s.safe) crash('fall'); else if (s.mode === 'ski' && s.air > 1.1) say(`${s.air.toFixed(1)} seconds of air!`);
+      const j = s.jump, air = s.air, on = s.mode === 'ski'; if (on && air > .35 && hitV > 11.5 && !s.safe) crash('fall');
+      if (on && j && !j.toss) { const mis = Math.abs(wrap(Math.atan2(-s.vx, -s.vz) - s.h)); if (air > 1.1 || air > .75 && Math.abs(j.spin) > 2.6) s.landed = { x: j.x, z: j.z, air, dist: Math.hypot(s.x - j.x, s.z - j.z), high: j.high, drop: j.y - g, spin: j.spin, tuck: Math.min(1, j.tuck / air), hit: Math.max(0, hitV), mis, fell: s.mode === 'crash', id: (s.landed?.id || 0) + 1 }; if (Math.abs(j.spin) > .6 && mis > .3) s.square = .4; } s.jump = null;
       s.y = g; s.vy = sv; s.air = 0; s.grounded = true;
-    } else if (s.grounded && s.y - g < .35 + s.bumps * .3) { s.y += (g - s.y) * Math.min(1, dt * 14); s.air = 0; }   // legs absorb small bumps
+    } else if (s.grounded && s.y - g < .35 + s.bumps * .3) { s.y += (g - s.y) * Math.min(1, dt * 14); s.air = 0; s.jump = null; }   // legs absorb small bumps
     else { s.grounded = false; s.air += dt; }
 
     if (!inside(s.x, s.z)) {
       const [, ex, ez, dx, dz] = edgePoint(s.x, s.z), l = Math.hypot(dx, dz) || 1; let nx = -dz / l, nz = dx / l; if (!inside(ex + nx * 2, ez + nz * 2)) { nx = -nx; nz = -nz; }
       s.x = ex + nx * 1.5; s.z = ez + nz * 1.5; s.y = Math.max(s.y, H(s.x, s.z)); s.vx = nx * 3; s.vz = nz * 3; if (s.mode === 'ski') { s.h = Math.atan2(-nx, -nz); if (s.safe) s.safe = Math.max(s.safe, 1); else {   // over the rope: a yeti throws you back in
-        s.vx = nx * 5.5; s.vz = nz * 5.5; s.vy = 5; s.y += .4; s.grounded = false; s.safe = 3; s.tosses++; s.toss = [ex, ez, nx, nz]; say(YETI_LINES[(s.tosses - 1) % YETI_LINES.length]); } }
+        s.vx = nx * 5.5; s.vz = nz * 5.5; s.vy = 5; s.y += .4; s.grounded = false; s.safe = 3; s.tosses++; s.toss = [ex, ez, nx, nz]; s.jump = { toss: true }; say(line('toss')); } }
     }
     if (s.y - H(s.x, s.z) < 9) {
       let t = trees.hit(s.x, s.z, .28); for (const p of towers) { const d = Math.hypot(p.x - s.x, p.z - s.z); if (d < .95) t = { x: p.x, z: p.z, d, R: .95 }; }

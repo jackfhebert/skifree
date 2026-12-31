@@ -11,6 +11,8 @@ import { makeSigns } from './signs.js';
 import { buildYetis, buildLandmarks } from './fun.js';
 import { makePlaces, makeTrailMap } from './trailmap.js';
 import { findLodges, makeSnacks } from './snacks.js';
+import { makeBag } from './lines.js';
+import { makeJudges } from './judges.js';
 import { makeRider, buildRope } from './rider.js';
 import { makePlayers } from './players.js';
 import { makeMissions } from './missions.js';
@@ -103,6 +105,12 @@ async function start() {
   let shown = 0, awardId = 0, counted = 0;
   const jar = () => players.now.skittles, showJar = () => { $('jar').textContent = jar().toLocaleString('en-US'); $('whose').textContent = players.now.name; $('hud').style.setProperty('--jacket', players.now.coat); };
   const bank = () => { players.now.skittles += S.sprinkles - counted; counted = S.sprinkles; players.save(); showJar(); };
+  // hitting things spills skittles: 10 for a crash, a bonked yeti or a yeti toss, but the jar never goes below empty
+  let spilled = S.crashes + S.tosses;
+  function spill() {
+    bank(); const n = Math.min(10, jar()); if (n <= 0) return; players.now.skittles -= n; players.save(); showJar(); rider.sprinkle(S, n);
+    const e = document.createElement('div'); e.className = 'pop lost'; e.textContent = '-' + n; e.style.fontSize = '44px'; e.style.left = '50%'; $('hud').append(e); setTimeout(() => e.remove(), 1300);
+  }
   function award(a) {
     bank(); rider.sprinkle(S, Math.min(190, a.n));
     const e = document.createElement('div'); e.className = 'pop'; e.textContent = '+' + a.n; e.style.fontSize = Math.min(88, 26 + Math.sqrt(a.n) * 5.5) + 'px'; e.style.left = 50 + (shown++ % 2 ? 9 : -9) + '%'; $('hud').append(e); setTimeout(() => e.remove(), 1300);
@@ -116,7 +124,7 @@ async function start() {
   const again = () => { ski.leaveLift(); S.home ? ski.startAt(S.home) : ski.startBase(); atTop(); rider.clearTracks(); snap = true; };
   const SHAPE = { novice: 'green', easy: 'green', intermediate: 'blue', advanced: 'black', expert: 'black two', extreme: 'black two' };
   const guide = makeGuide({ map, terrain, chairs: ski.chairs, inside: ski.inside, bases: mountain.bases, landmarks: marks.list }), visited = new Set();
-  const met = how => { if (how === 'five') { S.sprinkles += 10; award({ n: 10 }); flash('Yeti high five!'); missions.five(); } else flash('Oof! You bonked a yeti'); };
+  const quip = makeBag(), met = how => { if (how === 'five') { S.sprinkles += 10; award({ n: 10 }); flash(quip('five')); missions.five(); } else { flash(quip('bonk')); if (S.snack !== 'star') spill(); } };
   const signs = makeSigns({ guide, landmarks: marks.list, ski, terrain, cam, shape: SHAPE, visible, onFound(p) { const first = p.kind === 'run' && !visited.has(p.name); visited.add(p.name); if (first) { S.sprinkles += 25; award({ n: 25 }); } if (p.kind !== 'mark') flash(p.kind === 'run' ? `You found ${p.name}!` : p.kind === 'snack' ? `${p.name}: time for a snack` : `Here is the ${p.name}`); } });
   // the trail map and the snack counter: the mountain waits while they are open
   const lodges = findLodges({ map, ski, trees, names: mountain.snacks || [], guide }), places = makePlaces({ map, ski, terrain, landmarks: marks.list.filter(m => !m.house), lodges });
@@ -124,6 +132,7 @@ async function start() {
   const chart = makeTrailMap({ map, img, ski, places, names: SHAPE, facing: () => S.mode === 'lift' || flown ? S.h : cam.rotation.y, trip: () => signs.trip && 'place' in signs.trip ? signs.trip.place : signs.trip, onClose: back, onGo: p => { missions.helped(); signs.guideTo(p); },
     plan: p => { const r = S.mode === 'lift' ? S.ride.l : null; return guide.plan(p.lift || p, r ? r.top.x + r.dir.x * 9 : S.x, r ? r.top.z + r.dir.z * 9 : S.z, r ? r.top.y : S.y, true); } });
   const snacks = makeSnacks({ ski, lodges, jar: () => jar(), flash: t => flash(t), onClose: back, spend: n => { players.now.skittles -= n; players.save(); showJar(); }, free: (l, s) => missions.free(l, s), onEat: (l, s) => missions.ate(l, s), home() { begin(0); flash('The shuttle dropped you at the base'); } });
+  const judges = makeJudges({ ski, pay: n => { S.sprinkles += n; award({ n }); }, note: k => chime.note(k), tada: () => chime.tada() });
   const missions = makeMissions({ area: id, ski, terrain, guide, places, lodges, signs, strays: yetis.strays, gemAhead: () => gems.next(), who: () => players.now, save: players.save, flash: t => flash(t), shape: SHAPE, onClose: back, onOpen() { if (isTouch()) menu(false); if (mode !== 'ski') setMode('ski'); }, pay: n => { S.sprinkles += n; award({ n }); } });
   // snow gems: a chime each, climbing as you string them together
   const chime = makeChime(), tick = document.createElement('div'); tick.className = 'gem'; tick.hidden = true; $('hud').append(tick); let tickT = 0;
@@ -138,7 +147,7 @@ async function start() {
     if (onLift) { S.ride.l.seat(S.ride.s, q); S.x = q.x; S.y = q.y - .45; S.z = q.z; S.vx = S.vz = 0; }
     rider.update(S, dt); U.focus.value.set(S.x, S.y + 1, S.z, 1);
     // follow where you are going, not every twitch of the skis
-    let want = S.h; if (!onLift && v > 3) { let d = Math.atan2(-S.vx, -S.vz) - S.h; d = Math.atan2(Math.sin(d), Math.cos(d)); want = S.h + (Math.abs(d) < 1.6 ? d * .5 : 0); }
+    let want = S.h; if (!onLift && v > 3 && S.jump && Math.abs(S.jump.spin) > .5) want = Math.atan2(-S.vx, -S.vz); else if (!onLift && v > 3) { let d = Math.atan2(-S.vx, -S.vz) - S.h; d = Math.atan2(Math.sin(d), Math.cos(d)); want = S.h + (Math.abs(d) < 1.6 ? d * .5 : 0); }
     if (snap || onLift) camH = want; let d = want - camH; d = Math.atan2(Math.sin(d), Math.cos(d)); camH += d * Math.min(1, dt * (S.mode === 'crash' ? .6 : 3.2));
     if (!drag) { orbit *= Math.exp(-dt * 1.4); orbitP *= Math.exp(-dt * 1.4); }
     const a = camH + orbit, back = onLift ? 6.5 : 6.2 + v * .11, high = (onLift ? 1.6 : 2.7 + v * .035) + orbitP * 7;
@@ -154,9 +163,10 @@ async function start() {
   function hud(dt) {
     $('speed').textContent = Math.round(S.speed * 2.23694); $('drop').textContent = Math.round(S.drop * 3.28084).toLocaleString('en-US'); $('best').textContent = Math.round(S.top * 2.23694); $('crashes').textContent = S.crashes; $('crashword').textContent = S.crashes === 1 ? 'crash' : 'crashes';
     if ((runT -= dt) < 0) { runT = .2; const r = S.mode === 'ski' ? ski.runAt(run) : null; if (r !== run) { run = r; $('run').hidden = !r; if (r) { $('run').lastElementChild.textContent = r.name; $('run').firstElementChild.className = SHAPE[r.diff] || 'orange'; } }
-      const l = S.mode === 'ski' && !hungry() && ski.nearLift(); const food = !l && snacks.nearby(); $('prompt').hidden = !(l || food || S.mode === 'lift'); $('prompt').lastElementChild.textContent = S.mode === 'lift' ? ski.midStop() ? 'Get off at the mid station' : `Riding ${S.ride.l.name}. Skip to the top` : l ? `Ride ${l.name}` : food ? food.name.endsWith('House') && food.name !== 'Summit House' ? `Stop in at ${food.name}` : `Get a snack at ${food.name}` : ''; }
-    snacks.tick(dt); missions.update(dt); if ((tickT -= dt) < 0) tick.hidden = true;
-    for (const m of marks.list) if (!found.has(m) && S.mode === 'ski' && Math.hypot(m.base.x - S.x, m.base.z - S.z) < 16) { found.add(m); S.sprinkles += 100; award({ n: 100 }); flash(`You found the ${m.name}!`); }
+      const l = S.mode === 'ski' && !hungry() && ski.nearLift(); const food = !l && snacks.nearby(); $('prompt').hidden = !(l || food || S.mode === 'lift'); $('prompt').lastElementChild.textContent = S.mode === 'lift' ? ski.midStop() ? 'Get off at the mid station' : `Riding ${S.ride.l.name}. Skip to the top` : l ? `Ride ${l.name}` : food ? marks.list.some(m => m.house && m.name === food.name) ? `Stop in at ${food.name}` : `Get a snack at ${food.name}` : ''; }
+    if (S.crashes + S.tosses !== spilled) { if (S.crashes + S.tosses > spilled) spill(); spilled = S.crashes + S.tosses; }
+    snacks.tick(dt); missions.update(dt); judges.update(dt); if ((tickT -= dt) < 0) tick.hidden = true;
+    for (const m of marks.list) if (!found.has(m) && S.mode === 'ski' && Math.hypot(m.base.x - S.x, m.base.z - S.z) < 16) { found.add(m); S.sprinkles += 100; award({ n: 100 }); flash(`You found ${m.house ? '' : 'the '}${m.name}!`); }
     if (S.award && S.award.id !== awardId) { awardId = S.award.id; const twice = S.snack === 'double'; if (twice) S.sprinkles += S.award.n; award({ n: S.award.n * (twice ? 2 : 1), turn: S.award.n }); }
     if (S.msg && S.msg.id !== msgId) { msgId = S.msg.id; msgT = S.msg.kind === 'crash' ? 2.6 : 2; $('msg').textContent = S.msg.text; $('msg').className = S.msg.kind; } msgT -= dt; $('msg').hidden = msgT <= 0;
   }
@@ -223,6 +233,6 @@ async function start() {
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame); say('Ready', 1); $('loading').classList.add('done'); setHide(false); touch.start();
-  window.lookTest = { pace, sharp: () => [ratio, LOD.k], gems, chime, missions, players, rider, guide, chart, snacks, lodges, places, yetis, marks, signs, touch, skiCamera, ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
+  window.lookTest = { judges, pace, sharp: () => [ratio, LOD.k], gems, chime, missions, players, rider, guide, chart, snacks, lodges, places, yetis, marks, signs, touch, skiCamera, ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
 }
 start().catch(e => { console.error(e); $('status').textContent = 'The mountain could not load: ' + e.message; });

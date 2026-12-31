@@ -53,7 +53,7 @@ Side country northeast of Scott Peak, reached along the ridge past Promised Land
 
 The Chalet's cocoa, coffee, cinnamon rolls and skittles were asked for by the family.
 
-## Upper Bench House
+## Hébert des montagnes
 A family request: a house in the neighborhood below Munchkins, reached from Scott. To fit it, the detailed map grew from 4.2 to 5.4 km and its centre moved 600 m north, so every hand-placed z in `pipeline/alpine.json` is 600 larger than before. The street address is deliberately not written anywhere in the game or these docs.
 
 - `Munchkins Traverse` crosses the bowl from Promised Land to the craggy knob; `Munchkins Couloirs` are two chutes down its north side to the house; `Upper Bench Trail` is the gentle way from the bottom of the bowl. The lines follow the terrain and are our own.
