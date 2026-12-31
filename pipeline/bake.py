@@ -4,7 +4,7 @@ import json, sys, os, math, numpy as np, tifffile
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 from pyproj import Transformer
-from shapely.geometry import LineString, Polygon, box
+from shapely.geometry import Point, LineString, Polygon, box
 from shapely.ops import polygonize, unary_union
 C = json.load(open(sys.argv[1])); RAW, OUT = sys.argv[2:4]; os.makedirs(OUT, exist_ok=True)
 cx, cy = C['center_utm']; N = C['core_size']; H = N/2; rng = np.random.default_rng(7)
@@ -66,6 +66,8 @@ rings = [LineString([loc(p['lon'], p['lat']) for p in w['geometry']]) for x in j
 RM = C.get('rope_margin', 60); area = unary_union([p.buffer(12) for p in polygonize(unary_union(rings))]).buffer(C.get('close_gaps', 0)).buffer(-C.get('close_gaps', 0)).intersection(box(-H+RM, -H+RM, H-RM, H-RM)); a0 = area.area   # never past the detailed terrain
 if area.geom_type != 'Polygon': area = max(area.geoms, key=lambda g: g.area)
 area = unary_union([area] + [LineString(r['pts']).buffer(22) for r in runs if r['name'] == 'Lower Return to Lifts'])   # the track home from the back bowls dips just outside the line
+if 'rope_out' in C:                                      # stretches where the rope hangs further out than the mapped line: [x, z, metres of room] along a ridge
+    ring = [Point(x, z).buffer(m) for x, z, m in C['rope_out']]; area = unary_union([area] + [unary_union([p, q]).convex_hull for p, q in zip(ring, ring[1:])]).intersection(box(-H+RM, -H+RM, H-RM, H-RM))
 area = Polygon(area.exterior).simplify(1.5); print(f'boundary grew {100 * (area.area / a0 - 1):.1f}% for the return track')
 far_out = [r for r in runs if len(r['pts']) > 1 and LineString(r['pts']).intersection(area).length < .9*LineString(r['pts']).length]
 gone = {r['name'] for r in far_out if r['name']}; runs = [r for r in runs if not any(r is q for q in far_out)]; print('outside boundary:', sorted(gone)); meta['boundary'] = r1(area.exterior.coords[:-1])

@@ -44,3 +44,6 @@ to be corrected by someone who has stood next to it.
 
 ## Trees
 The satellite tree-height map misses many small and widely spaced firs, most noticeably around Three Sisters. With `photo_crowns` on, the builder also picks out single firs from the 1 m USGS aerial photo (dark but still green; rock shade and brush are left out). It adds about 32,600 trees inside and just around the ski area, off the runs. Their heights are estimates.
+
+## The rope behind the ridge
+OpenStreetMap draws the boundary almost on the crest from the top of Summit, past Ward Peak, to Grouse Rock. `rope_out` in `pipeline/alpine.json` moves the rope out to about 130 m behind the ridge there, so there is room to traverse to the back bowls. The distance is our choice from a skier's description; no published rope line was found.
