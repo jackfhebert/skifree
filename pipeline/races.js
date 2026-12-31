@@ -8,7 +8,7 @@ const { chromium } = require('playwright'), fs = require('fs'), [, , out, area] 
   const r = await p.evaluate(async () => {
     const { layCourse, crossed } = await import('./js/race.js'), { ski, terrain, trees_: trees, missions } = lookTest, s = ski.s, res = [], H = terrain.height, left = [];
     function drive(c, lim) {
-      ski.place(c.start.x, c.start.z, c.yaw, 3.5); s.snack = null; s.wear = 0; const c0 = s.crashes, path = [], S = []; let t = 0, i = 0, px = s.x, pz = s.z, miss = 0;
+      ski.place(c.start.x, c.start.z, c.yaw, 3.5); s.snack = null; const c0 = s.crashes, path = [], S = []; let t = 0, i = 0, px = s.x, pz = s.z, miss = 0;
       while (t < 200) {
         while (path.length * .25 <= t) path.push([Math.round(s.x * 10), Math.round(s.z * 10)]);
         const g = c.gates[i], n = c.gates[i + 1], d = Math.hypot(g.x - s.x, g.z - s.z), k = n ? Math.max(0, 1 - d / 13) * .5 : 0, tx = g.x + (n ? (n.x - g.x) * k : g.tx * 9), tz = g.z + (n ? (n.z - g.z) * k : g.tz * 9); let a = Math.atan2(-(tx - s.x), -(tz - s.z)) - s.h; a = Math.atan2(Math.sin(a), Math.cos(a));
