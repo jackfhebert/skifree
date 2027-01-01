@@ -49,10 +49,10 @@ void main(){
   vec2 uv=(vW.xz/size+.5), tuv=(uv*(texN-1.)+.5)/texN;
   vec2 g=texture2D(slopeTex,tuv).xy, g0=g; float dist=distance(vW,cameraPosition);
   float big=fbm(vW.xz*.035), n1=noise(vW.xz*.45);
-  float steep=1./sqrt(1.+dot(g,g)), sun=1., floorDark=0., wood=0.; vec3 snow=vec3(.90,.925,.96);
-  float near=1.-smoothstep(60.,420.,dist), groom=0., bumps=0., plow=0., ao=1.;
+  float steep=1./sqrt(1.+dot(g,g)), sun=1., floorDark=0., wood=0.; vec3 snow=vec3(.90,.925,.96)*(1.-.13*sierra);
+  float near=1.-smoothstep(60.,420.,dist), crop=0., groom=0., bumps=0., plow=0., ao=1.;
 #ifdef CORE
-  vec3 m=texture2D(maskTex,uv).rgb; sun=texture2D(shadeTex,uv).r; vec2 bs=texture2D(bumpTex,uv).rg; bumps=bs.r; groom=m.r; plow=smoothstep(.3,.6,m.g); floorDark=m.b;
+  vec3 m=texture2D(maskTex,uv).rgb; sun=texture2D(shadeTex,uv).r; vec3 bs=texture2D(bumpTex,uv).rgb; bumps=bs.r; crop=bs.b; groom=m.r; plow=smoothstep(.3,.6,m.g); floorDark=m.b;
   // slopes of the lookups are taken first, so each one can be skipped where it would not show
   vec2 px1=dFdx(vW.xz), py1=dFdy(vW.xz); vec3 mg=vec3(.42,0.,0.), wd=vec3(.5,0.,0.); float tr=0.;
   if(bumps>.01) mg=textureGrad(mogulTex,vW.xz/MSIZE,px1/MSIZE,py1/MSIZE).xyz;
@@ -62,7 +62,8 @@ void main(){
   float far1=1.-smoothstep(120.,700.,dist), far2=1.-smoothstep(4.,28.,dist);
   g+=mg.yz*bumps*MHEIGHT*1.25+wd.yz*WHEIGHT*1.5*loose*(1.-bumps*.6)*far1*(.5+big);
   ao=mix(1.,.62+.52*mg.x,bumps*(1.-.5*smoothstep(150.,900.,dist)))*(1.-loose*far1*.10*(1.-wd.x));
-  tr*=bs.g*loose*(1.-smoothstep(60.,350.,dist)); ao*=1.-tr*.20;
+  tr*=bs.g*loose*(1.-smoothstep(60.,350.,dist)); ao*=1.-tr*(.20+.05*sierra)*(1.-sierra*smoothstep(25.,120.,dist));
+  if(sierra>.5){ float chop=loose*(1.-bumps)*(.35+.65*bs.g)*(1.-smoothstep(90.,500.,dist)); vec2 q=vW.xz*.55; float c0=noise(q)+.5*noise(q*2.3+5.); g+=chop*.7*(vec2(noise(q+vec2(.5,0.))+.5*noise((q+vec2(.5,0.))*2.3+5.),noise(q+vec2(0.,.5))+.5*noise((q+vec2(0.,.5))*2.3+5.))-c0); ao*=1.-chop*.22*(1.-smoothstep(.35,.95,c0)); }   // skied-up snow
   if(far2>0.) g+=loose*far2*.22*(vec2(noise(vW.xz*17.),noise(vW.xz*17.+9.))-.5);   // grain
 #endif
 #ifdef MID
@@ -76,24 +77,24 @@ void main(){
   // wind texture in the snow, only visible up close
   g+=(1.-groom)*.16*(vec2(noise(vW.xz*vec2(.09,.05)),noise(vW.xz*vec2(.05,.09)+9.))-.5)*(1.-smoothstep(400.,1500.,dist));
   vec3 n=normalize(vec3(-g.x,1.,-g.y));
-  vec3 a=snow*(.95+.05*n1); a=mix(a,vec3(.95,.965,.985),groom);
+  vec3 a=snow*(.95+.05*n1); a=mix(a,vec3(.95,.965,.985)*(1.-.11*sierra),groom);
 #ifdef CORE
   // corduroy: ridges that fade before they shimmer
   float cp=texture2D(passTex,uv).r; if(groom>.01) a*=1.-groom*(1.-plow)*.17*(1.-smoothstep(14.,60.,dist))*(.5+.5*sin(cp*20.)); a*=1.-groom*(1.-plow)*.05*smoothstep(.93,1.,sin(cp*1.05))*(1.-smoothstep(150.,600.,dist));
 #endif
-  float rk=smoothstep(.70,.54,steep+(big-.47)*.34+(n1-.5)*.08);
+  float rk=smoothstep(.70,.54,steep+(big-.47)*.34+(n1-.5)*.08); rk=max(rk,smoothstep(.40,.50,crop+(n1-.5)*.34+(big-.47)*.5)*step(.05,crop));   // steep faces, and mapped outcrops
   // rock: broad colour, then cracks and ledges that only appear as you get close
   float along=vW.x*.7+vW.z*.7, across=vW.x*.7-vW.z*.7;
   if(rk>.003){
   float broad=fbm(vec2(along*.05+big*3.,vW.y*.06)), crack=fbm(vec2(along*.55,vW.y*.32+across*.2)), grit=fbm(vec2(across*2.1+along,vW.y*1.7));
   float c1=1.-smoothstep(150.,1400.,dist), c2=1.-smoothstep(20.,160.,dist);
-  vec3 rock=mix(vec3(.13,.13,.135),vec3(.37,.355,.34),broad*.95+.05); rock*=mix(1.,.45+1.15*crack,c1)*mix(1.,.6+.85*grit,c2);
+  vec3 rock=mix(vec3(.13,.13,.135),vec3(.37,.355,.34),broad*.95+.05); if(sierra>.5) rock=mix(vec3(.050,.030,.024),vec3(.215,.118,.080),broad*1.1)*mix(1.,.8,smoothstep(.45,.6,big)); rock*=mix(1.,.45+1.15*crack,c1)*mix(1.,.6+.85*grit,c2);
   rk*=1.-smoothstep(.52,.62,crack)*c1*.75*smoothstep(.25,.5,steep);   // snow caught on ledges
   n=normalize(n+rk*c1*.9*vec3(crack-.45,(grit-.45)*.6*c2,noise(vec2(vW.y*.5,along*.4))-.5));
   a=mix(a,rock,rk*.93); }
   a=mix(a,vec3(.36,.37,.39)+.22*n1,plow);
   a*=ao; a*=1.-floorDark*.30;
-  a=mix(a,mix(vec3(.055,.085,.075),vec3(.42,.48,.52),.22+.25*noise(vW.xz*.09)*big),wood*.9);
+  a=mix(a,mix(vec3(.055,.085,.075),mix(vec3(.42,.48,.52),vec3(.13,.17,.17),sierra),.22+.25*noise(vW.xz*.09)*big),wood*.9);
 #ifdef FAR
   a=mix(a,vec3(.16,.19,.15),smoothstep(700.,250.,el)*.75); if(el<3.) a=vec3(.07,.13,.20);
 #endif
@@ -183,7 +184,7 @@ export function buildTerrain(map, img, treeEdge) {
   grids.forEach(g => group.add(g.group));
   const inn = (x, z, k) => Math.abs(x) <= map[k + 'Size'] / 2 && Math.abs(z) <= map[k + 'Size'] / 2;
   const px = (im, c) => (x, z) => { const n = im.width, u = Math.min(Math.max((x / map.coreSize + .5) * n - .5, 0), n - 1.001), v = Math.min(Math.max((z / map.coreSize + .5) * n - .5, 0), n - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, k = (j * n + i) * 4 + c, d = im.data; return ((d[k] * (1 - a) + d[k + 4] * a) * (1 - b) + (d[k + n * 4] * (1 - a) + d[k + n * 4 + 4] * a) * b) / 255; };
-  const bumpAt = px(img.bump, 0), groomAt = px(img.mask, 0), plowAt = px(img.mask, 1);
+  const bumpAt = px(img.bump, 0), groomAt = px(img.mask, 0), plowAt = px(img.mask, 1), cropAt = px(img.bump, 2);
   const base = (x, z) => inn(x, z, 'core') ? at.core(x, z) : inn(x, z, 'mid') ? at.mid(x, z) : at.far(x, z);
   const detail = (x, z) => { if (!inn(x, z, 'core')) return 0; const b = bumpAt(x, z); return (b ? b * MOGUL.height * (moguls.at(x, z) - MOGUL.mid) : 0) + (1 - b) * (1 - groomAt(x, z)) * (1 - plowAt(x, z)) * WIND.height * (wind.at(x, z) - WIND.mid); };
   // bare rock, 0 to 1: the same sums as the picture on the ground (see FRAG), so sparks fly where you can see rock
@@ -191,7 +192,7 @@ export function buildTerrain(map, img, treeEdge) {
   const hash = (x, y) => { let a = fr(x * .1031), b = fr(y * .1031), c = a; const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += d; b += d; c += d; return fr((a + b) * c); };
   const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); return mixn(mixn(hash(i, j), hash(i + 1, j), u), mixn(hash(i, j + 1), hash(i + 1, j + 1), u), v); };
   const fbm = (x, y) => noise(x, y) * .5 + noise(x * 2.03 + 7, y * 2.03 + 7) * .25 + noise(x * 4.1 + 3, y * 4.1 + 3) * .125 + noise(x * 8.3, y * 8.3) * .0625, cell = map.coreSize / (map.core.n - 1);
-  const rock = (x, z) => { if (!inn(x, z, 'core')) return 0; const gx = (at.core(x + cell, z) - at.core(x - cell, z)) / (2 * cell), gz = (at.core(x, z + cell) - at.core(x, z - cell)) / (2 * cell), steep = 1 / Math.sqrt(1 + gx * gx + gz * gz); if (steep > .9) return 0; const k = ss(.70, .54, steep + (fbm(x * .035, z * .035) - .47) * .34 + (noise(x * .45, z * .45) - .5) * .08); if (k < .02) return 0;
+  const rock = (x, z) => { if (!inn(x, z, 'core')) return 0; const gx = (at.core(x + cell, z) - at.core(x - cell, z)) / (2 * cell), gz = (at.core(x, z + cell) - at.core(x, z - cell)) / (2 * cell), steep = 1 / Math.sqrt(1 + gx * gx + gz * gz); if (steep > .9 && cropAt(x, z) < .05) return 0; const big = fbm(x * .035, z * .035), n1 = noise(x * .45, z * .45), crop = cropAt(x, z), k = Math.max(ss(.70, .54, steep + (big - .47) * .34 + (n1 - .5) * .08), crop < .05 ? 0 : ss(.40, .50, crop + (n1 - .5) * .34 + (big - .47) * .5)); if (k < .02) return 0;
     return k * (1 - ss(.52, .62, fbm((x + z) * .7 * .55, base(x, z) * .32 + (x - z) * .7 * .2)) * .75 * ss(.25, .5, steep)) * (1 - ss(.3, .6, plowAt(x, z))); };
   // base: the mountain. height: the mountain plus moguls and drifts. bumps: 0 to 1, how moguled it is here
   return { group, base, rock, bumps: (x, z) => inn(x, z, 'core') ? bumpAt(x, z) : 0, height: (x, z) => base(x, z) + detail(x, z), update: c => grids.forEach(g => g.update(c)), focus(x, z, on) { U.fineArea.value.set(x, z, 60, on ? 1 : 0); patch.visible = on; } };

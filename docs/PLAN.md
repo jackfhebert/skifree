@@ -142,3 +142,10 @@ steep real terrain being hard for kids (add steering help on steep runs).
 - `terrain.rock(x, z)` repeats the ground shader's rock sums in JavaScript, so sparks fly exactly where rock is drawn. If the rock drawing in `terrain.js` changes, change both.
 - `ski.js` `scrape`: skiing on rock wears the skis (`s.wear`, 0 to 1, saved with the player). About 150 m of solid rock breaks them: a crash, splinters, then loaners that are about 15% slower until a lodge sells new ones. Star power prevents wear.
 - Lodges fix worn skis for 10 skittles and replace broken ones for 50, or for whatever you have if that is less, so nobody gets stuck.
+
+## The Alpine look, checked against photos
+Compared with public photos from the resort's blog and SnowBrains (used for comparison only, none are in the game).
+- `sierra: true` in `mountains.js` turns on a deep blue sky, dark pines (some rounded, with bare trunks), red-brown volcanic rock, skied-up snow and bluer distance. Other mountains keep their own look.
+- `outcrops` in `pipeline/alpine.json`: rock placed from the bare-ground survey plus the summer aerial photo, kept off green and blue runs. It lives in the blue channel of `core_bump.webp`.
+- `towers`: the rocks on the Wolverine ridge, [x, z, height, half width], placed from the survey. `mogul_width`: The Face is bumped wall to wall.
+- Lift cables fade with distance on every mountain.

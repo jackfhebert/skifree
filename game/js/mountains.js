@@ -26,7 +26,7 @@ export const MOUNTAINS = {
       ['Top of Central Express', down(C, 40, 14, 16), on(C.base.x, C.base.z, 40)],
       ['Top of Silver Fir', down(F, 40, 14, 16), on(F.base.x, F.base.z, 40)],
       ['Mt. Rainier', by(C, 60, -160, 420), V(map.places.rainier[0], 3000, map.places.rainier[1])]]; } },
-  alpine: { name: 'Alpine Meadows', blurb: 'Big bowls above Lake Tahoe. 11 chairlifts', data: 'alpine', snacks: [['Alpine Lodge', 'Alpine Lodge'], ['The Chalet', 'The Chalet'], ['Hébert des montagnes', 'Hébert des montagnes']], home: 'Roundhouse Express', bases: { 'Roundhouse Express': 'Base' }, starts: ['Summit Express', 'Roundhouse Express', 'Treeline Cirque', 'Sherwood Express', 'Alpine Bowl', 'Scott', 'Lakeview', 'Kangaroo'],
+  alpine: { name: 'Alpine Meadows', blurb: 'Big bowls above Lake Tahoe. 11 chairlifts', data: 'alpine', sierra: true, snacks: [['Alpine Lodge', 'Alpine Lodge'], ['The Chalet', 'The Chalet'], ['Hébert des montagnes', 'Hébert des montagnes']], home: 'Roundhouse Express', bases: { 'Roundhouse Express': 'Base' }, starts: ['Summit Express', 'Roundhouse Express', 'Treeline Cirque', 'Sherwood Express', 'Alpine Bowl', 'Scott', 'Lakeview', 'Kangaroo'],
     views({ map, V, on, by, down, L }) { const [lx, lz] = map.places.lodge, S = L['Summit Express'], R = L['Roundhouse Express'], K = L['Lakeview'], W = L['Sherwood Express'], C = L['Scott']; return [
       ['Parking lot', on(...map.places.lot, 8), on(R.top.x, R.top.z, 60)],
       ['Trail map view', on(lx - 60, lz - 900, 760), on(R.top.x + 150, R.top.z, 0)],

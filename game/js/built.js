@@ -1,6 +1,6 @@
 // Lifts with moving chairs, buildings, run lines.
 import * as THREE from 'three';
-import { litMaterial } from './common.js';
+import { litMaterial, U, GLSL } from './common.js';
 import { detailMaterial, chairParts, cabinParts, rough } from './models.js';
 import { stationSet, realLift, towerHead } from './stations.js';
 
@@ -15,7 +15,7 @@ export const T = (x, y, z, ry = 0) => new THREE.Matrix4().makeRotationY(ry).setP
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
 export function buildLifts(map, terrain) {
-  const group = new THREE.Group(), lifts = [], mat = litMaterial(.9), fine = detailMaterial(), kinds = new Map(), wire = new THREE.LineBasicMaterial({ color: 0x20242a }), statics = [], stations = stationSet(terrain), heads = new Map();
+  const group = new THREE.Group(), lifts = [], mat = litMaterial(.9), fine = detailMaterial(), kinds = new Map(), wire = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, vertexShader: 'varying vec3 w; void main(){ w=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }', fragmentShader: GLSL + 'varying vec3 w; void main(){ float d=distance(w,cameraPosition); gl_FragColor=vec4(haze(vec3(.03,.034,.042),w),clamp(130./d,.10,1.)); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }), statics = [], stations = stationSet(terrain), heads = new Map();
   for (const L of map.lifts) {
     const P = L.pts.map(([x, z]) => V(x, terrain.height(x, z), z));
     if (L.kind === 'magic_carpet') { const a = P[0], b = P[P.length - 1], N = Math.max(1, Math.ceil(a.distanceTo(b) / 4)), pt = k => { const q = a.clone().lerp(b, k / N); q.y = terrain.height(q.x, q.z) + .12; return q; };   // a belt lying on the snow

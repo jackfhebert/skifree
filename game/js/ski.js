@@ -82,7 +82,7 @@ export function makeSkier({ map, terrain, trees, lifts, home }) {
     }
     if (s.y - H(s.x, s.z) < 9) {
       let t = trees.hit(s.x, s.z, .28); for (const p of towers) { const d = Math.hypot(p.x - s.x, p.z - s.z); if (d < .95) t = { x: p.x, z: p.z, d, R: .95 }; }
-      if (t) { const d = t.d || .01, nx = (s.x - t.x) / d, nz = (s.z - t.z) / d, into = -(s.vx * nx + s.vz * nz); s.x = t.x + nx * t.R; s.z = t.z + nz * t.R; if (into > 0) { const e = into > 5 ? 1.35 : 1; s.vx += nx * into * e; s.vz += nz * into * e; if (into > 5 && !s.safe) { s.vx *= .35; s.vz *= .35; crash('tree'); } } }
+      if (t) { const d = t.d || .01, nx = (s.x - t.x) / d, nz = (s.z - t.z) / d, into = -(s.vx * nx + s.vz * nz); s.x = t.x + nx * t.R; s.z = t.z + nz * t.R; if (into > 0) { const e = into > 5 ? 1.35 : 1; s.vx += nx * into * e; s.vz += nz * into * e; if (into > 5 && !s.safe) { s.vx *= .35; s.vz *= .35; crash(t.rock ? 'tower' : 'tree'); } } }
       for (const w of walls) if (s.x > w.a && s.x < w.b && s.z > w.c && s.z < w.d && inside(s.x, s.z, w.p)) {   // step back out through the nearest wall
         const [, ex, ez, dx, dz] = edgePoint(s.x, s.z, w.p), l = Math.hypot(dx, dz) || 1; let nx = -dz / l, nz = dx / l; if (inside(ex + nx * .3, ez + nz * .3, w.p)) { nx = -nx; nz = -nz; }
         s.x = ex + nx * .35; s.z = ez + nz * .35; const into = -(s.vx * nx + s.vz * nz); if (into > 0) { s.vx += nx * into * 1.2; s.vz += nz * into * 1.2; if (into > 5 && !s.safe) crash('wall'); } break; }

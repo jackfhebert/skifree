@@ -28,7 +28,7 @@ async function start() {
   const say = (t, f) => { $('status').textContent = t; $('bar').firstChild.style.width = f * 100 + '%'; };
   const map = await (await fetch(DATA + 'map.json')).json(), races = await fetch(`data/races/${id}.json`).then(r => r.json()).catch(() => []), img = {}; let done = 0; const names = Object.keys(FILES);
   await Promise.all(names.map(async k => { img[k] = await loadPixels(DATA + FILES[k]); say('Loading the mountain', ++done / names.length * .6); }));
-  setSun(map.sun);
+  setSun(map.sun); U.sierra.value = mountain.sierra ? 1 : 0; if (mountain.sierra) { U.sunCol.value.setRGB(2.62, 2.34, 1.96); U.skyCol.value.setRGB(.36, .55, .98); }
   // a small copy of the sun map, so the skier darkens in the shade
   const SN = 1024, sunMap = new Uint8Array(SN * SN), sw = img.shade.width; for (let j = 0; j < SN; j++) for (let i = 0; i < SN; i++) sunMap[j * SN + i] = img.shade.data[(Math.floor((j + .5) * sw / SN) * sw + Math.floor((i + .5) * sw / SN)) * 4];
   const sunAt = (x, z) => { const c = map.coreSize, i = Math.floor((x / c + .5) * SN), j = Math.floor((z / c + .5) * SN); return i < 0 || j < 0 || i >= SN || j >= SN ? 1 : sunMap[j * SN + i] / 255; };
@@ -48,7 +48,7 @@ async function start() {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: U,
     vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position*1000.,1.); gl_Position=p; }',
     fragmentShader: GLSL + `varying vec3 d; void main(){ vec3 v=normalize(d), c=skyColor(v); vec2 p=v.xz/(v.y+.12);
-      float w=smoothstep(.42,.85,fbm(p*vec2(1.1,2.6)+time*.002)+.12*noise(p*9.))*smoothstep(.02,.3,v.y); c=mix(c,vec3(1.3,1.32,1.36),w*.42);
+      float w=smoothstep(.42,.85,fbm(p*vec2(1.1,2.6)+time*.002)+.12*noise(p*9.))*smoothstep(.02,.3,v.y); c=mix(c,vec3(1.3,1.32,1.36),w*mix(.42,.018,sierra));
       c+=vec3(9.,8.,6.5)*smoothstep(.99985,.99995,dot(v,sunDir)); gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

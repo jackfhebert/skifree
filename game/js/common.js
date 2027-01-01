@@ -7,6 +7,7 @@ export const U = {
   sunCol: { value: new THREE.Color(2.45, 2.18, 1.83) },
   skyCol: { value: new THREE.Color(0.50, 0.68, 1.05) },
   time: { value: 0 },
+  sierra: { value: 0 },   // 1: deep blue California sky, dark pines with little snow on them, red-brown volcanic rock
   fineArea: { value: new THREE.Vector4(0, 0, 60, 0) },   // circle of fine snow near the skier: x, z, radius, on
   focus: { value: new THREE.Vector4(0, 0, 0, 0) },   // the skier, so trees in front of them can fade
 };
@@ -16,22 +17,22 @@ export function setSun({ azimuth, altitude }) {
 }
 
 export const GLSL = /* glsl */`
-uniform vec3 sunDir, sunCol, skyCol; uniform float time; uniform vec4 focus, fineArea;
+uniform vec3 sunDir, sunCol, skyCol; uniform float time, sierra; uniform vec4 focus, fineArea;
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
 float fbm(vec2 p){ return noise(p)*.5+noise(p*2.03+7.)*.25+noise(p*4.1+3.)*.125+noise(p*8.3)*.0625; }
 vec3 skyColor(vec3 d){
   float h=max(d.y,0.), s=max(dot(d,sunDir),0.);
-  vec3 c=mix(vec3(.66,.90,1.22),vec3(.055,.24,.80),pow(h,.45));
-  return c+vec3(1.,.8,.55)*(pow(s,8.)*.18+pow(s,90.)*.35);
+  vec3 c=mix(vec3(.66,.90,1.22),vec3(.055,.24,.80),pow(h,.45)); if(sierra>.5) c=mix(vec3(.30,.60,1.08),vec3(.002,.045,.30),pow(h,.40));
+  return c+vec3(1.,.8,.55)*(pow(s,8.)*.18+pow(s,90.)*.35)*(1.-.45*sierra);
 }
 vec3 light(vec3 albedo, vec3 n, float sun){
   return albedo*(sunCol*max(dot(n,sunDir),0.)*sun + skyCol*(.62+.38*n.y)*.62 + vec3(.10,.10,.11));
 }
 vec3 haze(vec3 c, vec3 world){
   vec3 v=world-cameraPosition; float d=length(v); v/=d;
-  float f=1.-exp(-pow(d*1.25e-5,1.25)); 
+  float f=1.-exp(-pow(d*mix(1.25e-5,3.4e-5,sierra),1.25)); 
   return mix(c, skyColor(normalize(vec3(v.x,max(v.y,0.)*.5+.02,v.z)))*.95, f);
 }`;
 

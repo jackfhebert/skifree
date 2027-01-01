@@ -17,7 +17,7 @@ def save_h(name, z):
     return dict(lo=float(lo), scale=float(sc), n=z.shape[0])
 
 # ---- terrain: soften as a snowpack would, but keep cliffs sharp
-core = tifffile.imread(f'{RAW}/dem_core.tif').astype('f4'); mid = tifffile.imread(f'{RAW}/dem_mid.tif').astype('f4'); far = tifffile.imread(f'{RAW}/dem_far.tif').astype('f4')
+raw = core = tifffile.imread(f'{RAW}/dem_core.tif').astype('f4'); mid = tifffile.imread(f'{RAW}/dem_mid.tif').astype('f4'); far = tifffile.imread(f'{RAW}/dem_far.tif').astype('f4')
 for z in (core, mid, far): z[~np.isfinite(z) | (z < -50)] = 0
 gy, gx = np.gradient(nd.gaussian_filter(core, 1), 2); slope = np.degrees(np.arctan(np.hypot(gx, gy)))
 k = np.clip((slope-38)/12, 0, 1); core = core*k + nd.gaussian_filter(core, 2.2)*(1-k)
@@ -146,12 +146,20 @@ im.save(f'{OUT}/core_shade.webp', quality=72, method=6)
 # ---- skied-out width: near a run line and clear of trees
 def rmask(sel, w): return raster(lambda d, q: [d.polygon(q([tuple(p) for p in r['pts']]), 255) if r['area'] else d.line(q([tuple(p) for p in r['pts']]), 255, w, joint='curve') for r in runs if sel(r)], .5) > 0
 groom = rmask(lambda r: not r['back'] and r['diff'] in ('easy', 'novice', 'intermediate'), 14) & (dens < .3)
-bump = rmask(lambda r: r['bumps'], 13) & (dens < .3) & ~groom   # runs mapped as left to mogul up
+bump = rmask(lambda r: r['bumps'], 13) & (dens < .3) & ~groom
+for nm_, w in C.get('mogul_width', {}).items(): bump |= rmask(lambda r: r['name'] == nm_, w) & (dens < .3) & ~groom   # wide mogul fields, from photos
 skied = rmask(lambda r: r['diff'] != '', 14)
 print('mogul runs:', sorted({r['name'] for r in runs if r['bumps']}))
 P2 = lambda m: nd.gaussian_filter(m.astype('f4'), 1.2)
+# ---- outcrops: knobs and ledges in the bare-ground survey, where the summer photo shows no plants. 0 if the map does not ask for them
+crop = np.zeros_like(dens)
+if 'outcrops' in C:
+    d = raw[:-1, :-1]; knob = d-nd.gaussian_filter(d, 6); a, b = np.gradient(nd.gaussian_filter(d, .6), 2); st = np.hypot(a, b); bare = np.clip((.20-nd.gaussian_filter(ndvi, 1))/.10, 0, 1)
+    crop = np.clip(((knob-.5)/1.6).clip(0, 1)*.75+((st-.62)/.35).clip(0, 1)*.7, 0, 1)*bare*C['outcrops']; crop[(dens > .5) | plow[::2, ::2]] = 0
+    near_runs = rmask(lambda r: r['diff'] in ('easy', 'novice', 'intermediate'), 22); crop[near_runs] = 0; crop[rmask(lambda r: r['diff'] in ('advanced', 'expert', 'extreme') and not r['area'], 7)] *= .55
+    crop = nd.gaussian_filter(crop, .8); print('outcrops: %.1f%% of the ground' % (100*(crop > .45).mean()))
 Image.fromarray(np.dstack([P2(groom)*255, P2(plow[::2, ::2])*255, dens*255]).astype('u1')).save(f'{OUT}/core_mask.webp', quality=85, method=6)
-Image.fromarray(np.dstack([P2(bump)*255, P2(skied)*255, np.zeros_like(dens)]).astype('u1')).save(f'{OUT}/core_bump.webp', quality=80, method=6)
+Image.fromarray(np.dstack([P2(bump)*255, P2(skied)*255, crop*255]).astype('u1')).save(f'{OUT}/core_bump.webp', quality=80, method=6)
 
 # ---- surroundings
 nm = tifffile.imread(f'{RAW}/naip_mid.tif').astype('f4'); l = nm[..., :3].mean(-1); v = (nm[..., 3]-nm[..., 0])/(nm[..., 3]+nm[..., 0]+1)
@@ -163,7 +171,7 @@ lit = np.clip(1-(terr[iy, ix]-ground[iy, ix]-ht*.6)/6, 0, 1)
 o = np.lexsort((ix//150, iy//150)); q = lambda a: np.round(a).astype('u2')
 ts = min(18, 65535//N); X, Z = q((tx+H)*ts), q((tz+H)*ts); B = np.stack([X >> 8, X & 255, Z >> 8, Z & 255, q(ht*5), q(lit*255)], 1).astype('u1')[o]
 w = 1024; rows = -(-len(B)*2//w); buf = np.zeros(w*rows*3, 'u1'); buf[:B.size] = B.ravel(); Image.fromarray(buf.reshape(rows, w, 3)).save(f'{OUT}/trees.png', optimize=True)
-meta.update({k: C[k] for k in ('treeline', 'lake', 'landmarks', 'gates', 'houses') if k in C}); meta.update(treeScale=ts, spots=[dict(name=a, diff=b, p=[x, z]) for a, b, x, z in NM.get('spots', [])], trees=len(B), lifts=lifts, runs=runs, buildings=blds, peaks=peaks)
+meta.update({k: C[k] for k in ('treeline', 'lake', 'landmarks', 'gates', 'houses', 'towers') if k in C}); meta.update(treeScale=ts, spots=[dict(name=a, diff=b, p=[x, z]) for a, b, x, z in NM.get('spots', [])], trees=len(B), lifts=lifts, runs=runs, buildings=blds, peaks=peaks)
 # ---- ways out: some bowls are mapped without the slope below them. From each loose end, find the natural line down to the nearest run or lift
 def ways_out():
     from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import dijkstra

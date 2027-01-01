@@ -1,6 +1,6 @@
 // The silly side: yetis teeming across the boundary rope, a few wandering the runs, and landmark trees to ski to.
 import * as THREE from 'three';
-import { rng, U, litMaterial } from './common.js';
+import { rng, U, GLSL, litMaterial } from './common.js';
 import { merge } from './built.js';
 import { detailMaterial, yetiParts, broccoli, rough } from './models.js';
 
@@ -44,10 +44,26 @@ export function buildYetis(map, terrain, trees, inside, chairs = []) {
   return { group, toss, update, all, strays, tiers };
 }
 
+// Rock towers standing out of the snow: [x, z, height, half width], placed where the real ones stand
+function buildTowers(list, terrain) {
+  const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: 'varying vec3 w; void main(){ w=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
+    fragmentShader: GLSL + `varying vec3 w; void main(){ vec3 n=normalize(cross(dFdx(w),dFdy(w))); float d=distance(w,cameraPosition), al=w.x*.7+w.z*.7, a1=fbm(vec2(al*.9,w.y*.35)), g1=fbm(vec2(w.x*2.3-w.z*1.9,w.y*2.1)); n=normalize(n+.5*(vec3(a1,g1,noise(w.zy*1.3))-.47));
+      vec3 a=mix(vec3(.05,.045,.045),vec3(.27,.215,.185),a1*.9+.05)*mix(1.,.55+.95*g1,1.-smoothstep(40.,260.,d)); a=mix(a,vec3(.9,.925,.96),smoothstep(.66,.86,n.y+(g1-.45)*.3)); vec3 c=light(a,n,1.); gl_FragColor=vec4(haze(c,w),1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }` }), group = new THREE.Group();
+  list.forEach(([x, z, h, w], i) => { const g = new THREE.IcosahedronGeometry(1, 5), p = g.attributes.position, R = rng(40 + i), y0 = Math.min(...[[0, 0], [w, 0], [-w, 0], [0, w], [0, -w]].map(([a, b]) => terrain.base(x + a, z + b))), turn = R() * 3, c = Math.cos(turn), s = Math.sin(turn), lean = (R() - .5) * .3;
+    const cuts = Array.from({ length: 16 }, () => { const a = R() * 6.283, up = R() * 1.5 - .45, v = new THREE.Vector3(Math.cos(a), up, Math.sin(a)).normalize(); return [v, .58 + R() * .3]; }), v = new THREE.Vector3();
+    for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k); let m = 1; for (const [q, o] of cuts) { const d = v.dot(q); if (d > o) m = Math.min(m, o / d); } v.multiplyScalar(m); const t = (v.y + 1) / 2, wide = 1.15 - .5 * t, a = v.x * w * 1.25 * wide + lean * t * h, b = v.z * w * .8 * wide; p.setXYZ(k, x + a * c - b * s, y0 - 2.5 + t * (h + 4), z + a * s + b * c); }   // a boulder with flat faces cut off it, set deep in the snow
+    const m = new THREE.Mesh(g, mat); g.computeBoundingSphere(); m.matrixAutoUpdate = false; group.add(m); });
+  return group;
+}
+
 // A giant old juniper that looks just like a piece of broccoli
 export function buildLandmarks(map, terrain) {
   const group = new THREE.Group(); if (map.landmarks) { const g = broccoli(), mat = detailMaterial({ snow: .35 });
     for (const m of map.landmarks) if (!m.house) { const mesh = new THREE.Mesh(g, mat); mesh.position.set(m.p[0], terrain.height(...m.p), m.p[1]); mesh.scale.setScalar(m.h / 15); group.add(mesh); } }
+  if (map.towers) group.add(buildTowers(map.towers, terrain));
   for (const q of map.houses || []) group.add(cabin(terrain, map.buildings.find(b => b.name === q.name)));
   for (const q of map.houses || []) if (q.tub) group.add(hotTub(terrain, ...q.tub));
   return { group, list: (map.landmarks || []).map(m => ({ name: m.name, landmark: true, house: !!m.house, h: m.h, base: new THREE.Vector3(m.p[0], terrain.height(...m.p), m.p[1]) })) };

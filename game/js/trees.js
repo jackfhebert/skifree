@@ -16,14 +16,15 @@ function fir(tiers, sides, star, trunk) {
   if (trunk) { const b = p.length / 3; for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; for (const y of [-.06, .14]) { p.push(Math.cos(a) * .09, y, Math.sin(a) * .09); nn.push(Math.cos(a), 0, Math.sin(a)); s.push(-1); } } for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; ix.push(b + i * 2, b + i * 2 + 1, b + j * 2, b + j * 2, b + i * 2 + 1, b + j * 2 + 1); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g.setAttribute('tip', new THREE.Float32BufferAttribute(s, 1)); g.setIndex(ix); return g;
 }
-const LODS = [fir(8, 14, true, true), fir(6, 10, true, false), fir(5, 7, false, false), fir(2, 5, false, false)], REACH = [150, 300, 700];
+const LODS = [fir(8, 14, true, true), fir(6, 10, true, true), fir(5, 7, false, false), fir(2, 5, false, false)], REACH = [150, 300, 700];
 
 // only trees right by the camera need to fade out of its way; the rest skip that, which lets the graphics chip skip hidden ones
 const makeMaterial = near => new THREE.ShaderMaterial({ side: near ? THREE.DoubleSide : THREE.FrontSide, uniforms: U, defines: near ? { NEAR: 1 } : {},
-  vertexShader: `attribute vec4 iPos; attribute vec3 iMisc; attribute float tip; varying vec3 vN,vW,vL; varying float vTip,vSun,vSeed,vY;
-  void main(){ float a=iMisc.y*6.283, c=cos(a), s=sin(a); mat2 R=mat2(c,s,-s,c); vec3 p=position; 
+  vertexShader: GLSL + `attribute vec4 iPos; attribute vec3 iMisc; attribute float tip; varying vec3 vN,vW,vL; varying float vTip,vSun,vSeed,vY;
+  void main(){ float a=iMisc.y*6.283, c=cos(a), s=sin(a); mat2 R=mat2(c,s,-s,c); vec3 p=position; float yy=p.y;
+    if(sierra>.5&&fract(a*3.7)+.5*noise(iPos.xz*.012)>.62){ float t=clamp(yy,0.,1.), k=1.22*sqrt(1.-t*.97)*smoothstep(-.25,.42,t)/(pow(1.-t,.85)+.05); if(tip<-.5) p.y=yy>.1?.34:yy; else { p.xz*=k; p.y=mix(.20*(1.-smoothstep(160.,320.,distance(iPos.xyz,cameraPosition))),.97,t); } }   // a rounder pine with a bare trunk
     p.xz=R*p.xz*iMisc.x*(1.+.25*sin(a*7.+p.y*9.)*p.y); vL=p; p.y*=iPos.w; vL.y=p.y; vec3 n=normal; n.xz=R*n.xz;
-    vW=iPos.xyz+p; vN=n; vTip=tip; vSun=iMisc.z; vSeed=iMisc.y; vY=position.y; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
+    vW=iPos.xyz+p; vN=n; vTip=tip; vSun=iMisc.z; vSeed=iMisc.y; vY=yy; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
   fragmentShader: GLSL + `varying vec3 vN,vW,vL; varying float vTip,vSun,vSeed,vY;
   void main(){ vec3 n=normalize(vN); float d=distance(vW,cameraPosition);
     #ifdef NEAR
@@ -33,7 +34,7 @@ const makeMaterial = near => new THREE.ShaderMaterial({ side: near ? THREE.Doubl
     float f=noise(vec2(vL.x*5.+vL.y*3.1,vL.z*5.-vL.y*3.7)+vSeed*40.), f2=noise(vec2(vL.x*15.-vL.y*9.,vL.z*15.+vL.y*11.));
     vec3 a=mix(vec3(.030,.062,.050),vec3(.085,.125,.080),f*.7+.3*fract(vSeed*13.));
     float t=max(vTip,0.), nr=1.-smoothstep(80.,500.,d); float sn=smoothstep(.62,.98,t*.62+f*.30+f2*.28+vY*.08); sn=mix(smoothstep(.55,1.05,t*.75+vY*.35)*.55+.12*fract(vSeed*7.),sn,nr); 
-    a=mix(a,vec3(.84,.88,.94),sn*.85); if(vTip<-.01) a=vec3(.10,.075,.06);
+    if(sierra>.5){ a=mix(vec3(.020,.040,.026),vec3(.062,.088,.045),f*.6+.4*fract(vSeed*13.)); sn*=.24*step(.35,fract(vSeed*31.))*nr; } a=mix(a,vec3(.84,.88,.94),sn*.85); if(vTip<-.01) a=vec3(.10,.075,.06);
     float ao=mix(.42,1.,clamp(vTip,0.,1.)*.6+vY*.4);
     // light wraps softly through the boughs
     float l=clamp(dot(n,sunDir)*.75+.25,0.,1.); vec3 c=a*ao*(sunCol*l*vSun+skyCol*(.6+.4*n.y)*.62+.10);
@@ -56,8 +57,9 @@ export function buildTrees(map, img, terrain, edge) {
   // trunks in 8 m buckets, for collisions
   const W8 = Math.ceil(map.coreSize / 8), key = (x, z) => Math.floor((z + C) / 8) * W8 + Math.floor((x + C) / 8), near = new Map();
   for (const a of cells.values()) for (let i = 0; i < a.length; i += 7) { const x = a[i], z = a[i + 2]; if (Math.abs(x) >= C || Math.abs(z) >= C) continue; const k = key(x, z); near.has(k) ? near.get(k).push(x, z, a[i + 3]) : near.set(k, [x, z, a[i + 3]]); }
-  for (const m of map.landmarks || []) { const k = key(...m.p); near.has(k) ? near.get(k).push(...m.p, 95) : near.set(k, [...m.p, 95]); }   // a big trunk
-  const hit = (x, z, r) => { for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const l = near.get(key(x + i * 8, z + j * 8)); if (l) for (let q = 0; q < l.length; q += 3) { const d = Math.hypot(l[q] - x, l[q + 1] - z), R = r + .12 + l[q + 2] * .012; if (d < R) return { x: l[q], z: l[q + 1], d, R }; } } return null; };
+  for (const m of map.landmarks || []) { const k = key(...m.p); near.has(k) ? near.get(k).push(...m.p, 95) : near.set(k, [...m.p, 95]); }
+  for (const [x, z, , w] of map.towers || []) { const k = key(x, z), v = [x, z, (w * .8 - .12) / .012]; near.has(k) ? near.get(k).push(...v) : near.set(k, v); }   // rock towers stop you too   // a big trunk
+  const hit = (x, z, r) => { for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const l = near.get(key(x + i * 8, z + j * 8)); if (l) for (let q = 0; q < l.length; q += 3) { const d = Math.hypot(l[q] - x, l[q + 1] - z), R = r + .12 + l[q + 2] * .012; if (d < R) return { x: l[q], z: l[q + 1], d, R, rock: l[q + 2] > 150 }; } } return null; };
   // trees are drawn a 150 m tile at a time; far off, 600 m blocks of them at once
   const blocks = new Map(), FAR = [fir(2, 5, false, false), fir(1, 4, false, false)]; let n = 0;
   function tile(a, lods) {

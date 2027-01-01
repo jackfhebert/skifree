@@ -32,6 +32,9 @@
   {"name": "Munchkins", "p": [845, -464], "to": [950, -412]}
  ],
  "treeline": 2650,
+ "outcrops": 1,
+ "mogul_width": {"The Face": 46},
+ "towers": [[-896, 496, 15, 7], [-923, 507, 8, 7], [-868, 505, 7, 4.5], [-800, 463, 9, 6], [-786, 478, 8, 5]],
  "photo_crowns": true,
  "thin_scenery": 0.3,
  "lake": 1897.89,
