@@ -25,11 +25,13 @@ export function makeSkier({ map, terrain, trees, lifts, home }) {
   function clearSpot(x, z) { for (let r = 0; r < 60; r += 3) for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (inside(px, pz) && steep(px, pz) < .75 && !trees.hit(px, pz, 1.5) && !walls.some(w => px > w.a && px < w.b && pz > w.c && pz < w.d)) return [px, pz]; } return [x, z]; }
   function startAt(l) { const out = l.fast ? 9.5 : 5.5, [x, z] = clearSpot(l.top.x + l.dir.x * out, l.top.z + l.dir.z * out); s.home = l; place(x, z, Math.atan2(-l.dir.x, -l.dir.z), 2.4); s.glide = 2.4; }   // off the chair on the far side, gliding down the ramp the way it was going
   function startBase() { const l = chairs.find(c => c.name === home) || chairs[0], [x, z] = clearSpot(l.base.x - l.dir0.x * 14, l.base.z - l.dir0.z * 14); s.home = null; place(x, z, Math.atan2(-l.dir0.x, -l.dir0.z)); }
-  const nearLift = () => { let b = null, d = 26; for (const l of chairs) { const q = Math.hypot(l.base.x - s.x, l.base.z - s.z); if (q < d) { d = q; b = l; } } return b; };
-  function board(l) { const at = l.phase % l.spacing;   // the chair just leaving the station
-    l.boost = Math.max(1, l.total / 24 / l.speed); s.mode = 'lift'; s.ride = { l, s: at }; s.vx = s.vy = s.vz = 0; s.h = Math.atan2(-l.dir0.x, -l.dir0.z); s.crashT = 0; }
-  const midStop = () => { const r = s.ride, m = r?.l.stop; return m && r.s > m.at * .45 && r.s < m.at - 2 ? m : null; };   // close enough to choose the mid station
-  function unload() { const l = s.ride.l, m = midStop(); l.boost = 1; startAt(m || l); s.arrivals++; }
+  const nearLift = () => { let b = null, d = 26; for (const l of chairs) for (const [p, from] of l.both ? [[l.base, 'base'], [l.stop.top, 'mid'], [l.end.top, 'end']] : [[l.base, 'base']]) { const q = Math.hypot(p.x - s.x, p.z - s.z); if (q < d) { d = q; b = l; l.from = from; } } return b; };
+  const mod = (a, b) => (a % b + b) % b;
+  function board(l, from = l.both ? l.from || 'base' : 'base') {   // the chair just leaving the station
+    if (l.kind === 'tram') l.phase = 0; const back = from === 'end', at = back ? l.total - mod(l.phase - l.total - l.turn, l.spacing) : from === 'mid' ? l.stop.at + mod(l.phase - l.stop.at, l.spacing) : l.phase % l.spacing, d = l.dirAt(at), k = back ? -1 : 1;
+    l.boost = Math.max(1, l.total / (l.both ? 34 : 24) / l.speed); s.mode = 'lift'; s.ride = { l, s: at, back, fast: l.boost }; s.vx = s.vy = s.vz = 0; s.h = Math.atan2(-d.x * k, -d.z * k); s.crashT = 0; }
+  const midStop = () => { const r = s.ride, m = r?.l.stop; return m && (r.back ? r.s < m.at + (r.l.total - m.at) * .55 && r.s > m.at + 2 : r.s > m.at * .45 && r.s < m.at - 2) ? m : null; };   // close enough to choose the mid station
+  function unload() { const { l, back } = s.ride, m = midStop(); l.boost = 1; if (!m && !back && l.to) { s.ride = null; s.mode = 'ski'; s.gone = l; return; } startAt(m || (back ? l.foot : l)); s.arrivals++; }   // gone: this lift ends on another mountain
   function leaveLift() { if (s.ride) s.ride.l.boost = 1; s.ride = null; if (s.mode === 'lift') s.mode = 'ski'; }
   function crash(kind) { if (s.mode === 'crash') return; if (s.snack === 'star') { s.safe = Math.max(s.safe, .8); return say(line('star')); } s.mode = 'crash'; s.crashT = 0; s.crashes++; say(line(kind), 'crash'); }
 
@@ -96,7 +98,8 @@ export function makeSkier({ map, terrain, trees, lifts, home }) {
   }
   let acc = 0;
   function step(dt, input) {
-    if (s.mode === 'lift') { const r = s.ride; r.s += dt * r.l.speed * r.l.boost; const d = r.l.dirAt(r.s); s.h = Math.atan2(-d.x, -d.z); if (r.s >= r.l.total - 3) unload(); return; }
+    if (s.mode === 'lift') { const r = s.ride, k = r.back ? -1 : 1; s.sight = null; if (r.l.sights) { let slow = 1; for (const q of r.l.sights) { const a = Math.abs(r.s - q.s); if (a < q.near) s.sight = q; slow = Math.min(slow, Math.max(q.slow || .35, (a - q.near) / 120)); } r.l.boost = r.fast * Math.min(1, slow); }   // no hurry past the best views
+      r.s += k * dt * r.l.speed * r.l.boost; const d = r.l.dirAt(r.s); s.h = Math.atan2(-d.x * k, -d.z * k); if (r.back ? r.s <= 3 : r.s >= r.l.total - 3) unload(); return; }
     s.pushing = input.go; acc += dt; const y0 = s.y; let i = input; while (acc >= STEP) { sub(STEP, i); acc -= STEP; if (i.hop) i = { ...i, hop: false }; if (s.mode === 'lift') return; }
     turns.update(dt); scrape(dt); s.speed = Math.hypot(s.vx, s.vz, s.grounded ? s.g[0] * s.vx + s.g[1] * s.vz : s.vy); if (s.mode === 'ski') { s.top = Math.max(s.top, s.speed); s.drop += Math.max(0, y0 - s.y); }
   }

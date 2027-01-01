@@ -35,6 +35,17 @@ export const MOUNTAINS = {
       ['Top of Scott', down(C, 30, 14, 14), on(lx, lz, 40)],
       ['Lake Tahoe', by(K, -60, 10, 40), V(12000, 1900, K.top.z + 2500)],
       ['Broccoli Tree', on(828, -1322, 7), on(841, -1362, 7)]]; } },
+  olympic: { name: 'Olympic Valley', blurb: 'KT-22 and a gondola to Alpine. 23 lifts', data: 'olympic', sierra: true, snacks: [['Olympic House', 'Olympic House'], ['Gold Coast Lodge', 'Gold Coast Lodge'], ['High Camp', 'High Camp']], home: 'KT22 Express', bases: { 'KT22 Express': 'Base' }, starts: ['KT22 Express', 'Gold Coast Funitel', 'Aerial Tram', 'Headwall Express', 'Siberia Express', 'Granite Chief', 'Shirley Lake Express', 'Red Dog Express'],
+    views({ map, V, on, by, down, L }) { const [lx, lz] = map.places.lodge, K = L['KT22 Express'], H = L['Headwall Express'], G = L['Granite Chief'], A = L['Aerial Tram'], B = L['Base to Base Gondola'], X = L['Shirley Lake Express']; return [
+      ['Parking lot', on(1560, -1180, 48), on(K.top.x, K.top.z, 60)],
+      ['Trail map view', on(lx + 500, lz - 1300, 900), on(H.top.x + 500, H.top.z - 300, 0)],
+      ['Top of KT-22', down(K, 30, 14, 14), on(lx, lz, 40)],
+      ['Five Lakes', on(900, 700, 130), on(250, 1420, 0)],
+      ['Gondola to Alpine', on(790, 560, 60), on(1100, 1900, 0)],
+      ['High Camp', on(A.top.x + 260, A.top.z - 260, 150), on(A.top.x, A.top.z, 0)],
+      ['Shirley Lake', on(X.base.x - 250, X.base.z + 450, 260), on(X.base.x, X.base.z, 0)],
+      ['Top of Granite Chief', down(G, 30, 14, 14), on(lx, lz, 40)],
+      ['Lake Tahoe', by(K, 30, 30, 60), V(12000, 1900, 2500)]]; } },
   stevens: { name: 'Stevens Pass', blurb: 'Two sides of one mountain. 10 chairlifts', data: 'stevens', snacks: [['Granite Peaks Lodge', 'Granite Peaks Lodge'], ['Pacific Crest Lodge', 'Pacific Crest Lodge'], ['Tye Creek Lodge', 'Tye Creek Lodge']], home: 'Skyline Express', bases: { 'Skyline Express': 'Base' }, starts: ['Daisy', 'Hogsback Express', 'Skyline Express', 'Brooks Express', "Kehr's Chair", 'Tye Mill', '7th Heaven', 'Double Diamond', 'Jupiter Express', 'Southern Cross'],
     views({ map, V, on, by, down, L }) { const [lx, lz] = map.places.lodge, K = L['Skyline Express'], H = L['Hogsback Express'], J = L['Jupiter Express'], X = L['Southern Cross'], D = L['7th Heaven']; return [
       ['Parking lot', on(...map.places.lot, 8), on(H.top.x, H.top.z, 60)],

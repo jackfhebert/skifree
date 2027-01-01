@@ -59,13 +59,14 @@ void main(){
   float near=1.-smoothstep(60.,420.,dist), crop=0., groom=0., bumps=0., plow=0., ao=1.;
 #ifdef CORE
   vec3 m=texture2D(maskTex,uv).rgb; sun=texture2D(shadeTex,uv).r; vec3 bs=texture2D(bumpTex,uv).rgb; bumps=bs.r; crop=bs.b; groom=m.r; plow=smoothstep(.3,.6,m.g)*(1.-groom); floorDark=m.b;
+  float lk=smoothstep(.3,.7,m.r*bs.r); groom*=1.-lk; bumps*=1.-lk;   // groomed and moguled at once means a frozen lake
   wood=smoothstep(.16,.5,m.b+(noise(vW.xz*.05)-.5)*.5)*.6*smoothstep(size*.5-620.,size*.5-60.,max(abs(vW.x),abs(vW.z)))*(1.-groom)*(1.-sierra);   // meets the far forest without a line
   // slopes of the lookups are taken first, so each one can be skipped where it would not show
   vec2 px1=dFdx(vW.xz), py1=dFdy(vW.xz); vec3 mg=vec3(.42,0.,0.), wd=vec3(.5,0.,0.); float tr=0.;
   if(bumps>.01) mg=textureGrad(mogulTex,vW.xz/MSIZE,px1/MSIZE,py1/MSIZE).xyz;
   if(dist<700.) wd=textureGrad(windTex,vW.xz/WSIZE,px1/WSIZE,py1/WSIZE).xyz;
   if(dist<350.&&bs.g>.01) tr=textureGrad(trackTex,vW.xz/48.,px1/48.,py1/48.).r;
-  float loose=(1.-groom)*(1.-plow);
+  float loose=(1.-groom)*(1.-plow)*(1.-.85*lk);
   float far1=1.-smoothstep(120.,700.,dist), far2=1.-smoothstep(4.,28.,dist);
   g+=mg.yz*bumps*MHEIGHT*1.25+wd.yz*WHEIGHT*1.5*loose*(1.-bumps*.6)*far1*(.5+big);
   ao=mix(1.,.62+.52*mg.x,bumps*(1.-.5*smoothstep(150.,900.,dist)))*(1.-loose*far1*.10*(1.-wd.x));
@@ -86,6 +87,8 @@ void main(){
   vec3 n=normalize(vec3(-g.x,1.,-g.y));
   vec3 a=snow*(.95+.05*n1); a=mix(a,vec3(.95,.965,.985)*(1.-.11*sierra),groom);
 #ifdef CORE
+  // lake ice: pale blue, with streaks of blown snow
+  if(lk>.01){ float dr=smoothstep(.30,.62,fbm(vW.xz*vec2(.020,.034))+.25*noise(vW.xz*.11)); a=mix(a,mix(vec3(.16,.40,.60),snow,dr*.42),lk); n=normalize(mix(n,vec3(0.,1.,0.),lk*.8)); }
   // corduroy: ridges that fade before they shimmer
   float cp=texture2D(passTex,uv).r; if(groom>.01) a*=1.-groom*(1.-plow)*.17*(1.-smoothstep(14.,60.,dist))*(.5+.5*sin(cp*20.)); a*=1.-groom*(1.-plow)*.05*smoothstep(.93,1.,sin(cp*1.05))*(1.-smoothstep(150.,600.,dist));
 #endif
@@ -124,6 +127,7 @@ float hAt(ivec2 p){ return texelFetch(hTex,clamp(p,ivec2(0),ivec2(int(size)/2)),
 void main(){ vec2 p=position.xz+floor(fineArea.xy/2.+.5)*2.; vec2 q=(p+size*.5)/2.; ivec2 i=ivec2(floor(q)); vec2 f=q-vec2(i);
   float h=hAt(i), r=hAt(i+ivec2(1,0)), d=hAt(i+ivec2(0,1)), e=hAt(i+ivec2(1,1)); float y=f.x+f.y<1.?h+f.x*(r-h)+f.y*(d-h):e+(1.-f.x)*(d-e)+(1.-f.y)*(r-e);
   vec2 uv=p/size+.5; vec3 m=textureLod(maskTex,uv,0.).rgb; float b=textureLod(bumpTex,uv,0.).r;
+  float lk=smoothstep(.3,.7,m.r*b); b*=1.-lk; m.r=max(m.r*(1.-lk),lk);
   float k=b*MHEIGHT*(textureLod(mogulTex,p/MSIZE,0.).x-MMID)+(1.-b)*(1.-m.r)*(1.-m.g)*WHEIGHT*(textureLod(windTex,p/WSIZE,0.).x-WMID);
   y+=k*(1.-smoothstep(fineArea.z*.72,fineArea.z*.95,distance(p,fineArea.xy)));
   vW=vec3(p.x,y,p.y); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
@@ -192,7 +196,7 @@ export function buildTerrain(map, img, treeEdge) {
   grids.forEach(g => group.add(g.group));
   const inn = (x, z, k) => Math.abs(x) <= map[k + 'Size'] / 2 && Math.abs(z) <= map[k + 'Size'] / 2;
   const px = (im, c) => (x, z) => { const n = im.width, u = Math.min(Math.max((x / map.coreSize + .5) * n - .5, 0), n - 1.001), v = Math.min(Math.max((z / map.coreSize + .5) * n - .5, 0), n - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, k = (j * n + i) * 4 + c, d = im.data; return ((d[k] * (1 - a) + d[k + 4] * a) * (1 - b) + (d[k + n * 4] * (1 - a) + d[k + n * 4 + 4] * a) * b) / 255; };
-  const bumpAt = px(img.bump, 0), groomAt = px(img.mask, 0), plowAt = px(img.mask, 1), cropAt = px(img.bump, 2);
+  const bump0 = px(img.bump, 0), groomAt = px(img.mask, 0), iceAt = (x, z, b) => { const t = Math.min(1, Math.max(0, (b * groomAt(x, z) - .3) / .4)); return t * t * (3 - 2 * t); }, bumpAt = (x, z) => { const b = bump0(x, z); return b && b * (1 - iceAt(x, z, b)); }, plowAt = px(img.mask, 1), cropAt = px(img.bump, 2);
   const base = (x, z) => inn(x, z, 'core') ? at.core(x, z) : inn(x, z, 'mid') ? at.mid(x, z) : at.far(x, z);
   const detail = (x, z) => { if (!inn(x, z, 'core')) return 0; const b = bumpAt(x, z); return (b ? b * MOGUL.height * (moguls.at(x, z) - MOGUL.mid) : 0) + (1 - b) * (1 - groomAt(x, z)) * (1 - plowAt(x, z)) * WIND.height * (wind.at(x, z) - WIND.mid); };
   // bare rock, 0 to 1: the same sums as the picture on the ground (see FRAG), so sparks fly where you can see rock

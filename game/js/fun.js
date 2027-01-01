@@ -1,7 +1,7 @@
 // The silly side: yetis teeming across the boundary rope, a few wandering the runs, and landmark trees to ski to.
 import * as THREE from 'three';
 import { rng, U, GLSL, litMaterial } from './common.js';
-import { merge } from './built.js';
+import { merge, T } from './built.js';
 import { detailMaterial, yetiParts, broccoli, rough } from './models.js';
 
 // About 3 m tall, facing -z like the skier. `all` live across the rope, `strays` wander about on the runs.
@@ -66,6 +66,12 @@ export function buildLandmarks(map, terrain) {
   if (map.towers) group.add(buildTowers(map.towers, terrain));
   for (const q of map.houses || []) group.add(cabin(terrain, map.buildings.find(b => b.name === q.name)));
   for (const q of map.houses || []) if (q.tub) group.add(hotTub(terrain, ...q.tub));
+  const mat = map.tents && detailMaterial();
+  for (const [x, z, col, a] of map.tents || []) {   // somebody's favorite camp: dome tents and a little fire
+    const y = terrain.height(x, z), put = (g, c, m) => { const k = new THREE.Mesh(merge([[g, c, m]]), mat); k.position.set(x, y, z); k.rotation.y = a; group.add(k); };
+    if (!col) { for (let i = 0; i < 3; i++) put(new THREE.CylinderGeometry(.09, .09, 1.1, 7), 0x5a3a22, new THREE.Matrix4().makeRotationZ(1.25).premultiply(new THREE.Matrix4().makeRotationY(i * 2.1)).setPosition(0, .25, 0)); put(new THREE.ConeGeometry(.34, 1, 8), 0xff8a1e, T(0, .75, 0)); put(new THREE.ConeGeometry(.18, .7, 8), 0xffe27a, T(.03, .7, .12)); continue; }
+    put(new THREE.SphereGeometry(1.7, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .82, 1.25), col, T(0, -.05, 0)); put(new THREE.SphereGeometry(.72, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.25, .5), 0x2a2f38, T(0, 0, 1.85)); for (const s of [-1, 1]) put(new THREE.TorusGeometry(1.72, .035, 5, 18, Math.PI).scale(1, .82, 1), 0xf3f4f6, new THREE.Matrix4().makeRotationY(s * .62));
+  }
   return { group, list: (map.landmarks || []).map(m => ({ name: m.name, landmark: true, house: !!m.house, h: m.h, base: new THREE.Vector3(m.p[0], terrain.height(...m.p), m.p[1]) })) };
 }
 

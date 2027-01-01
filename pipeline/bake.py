@@ -42,24 +42,25 @@ for x in E:
     t = x['tags']
     if x['type'] != 'way': continue
     P = pts(x)
-    if t.get('aerialway') in ('chair_lift', 'magic_carpet', 'gondola') and inside(P):
+    if t.get('aerialway') in ('chair_lift', 'magic_carpet', 'gondola', 'cable_car') and inside(P) and t.get('name') not in C.get('skip_lifts', []):
         if at(core, 2, H, *P[0]) > at(core, 2, H, *P[-1]): P = P[::-1]
         if t['aerialway'] == 'gondola':                  # may run on past the edge of the detailed terrain: keep the near part
             g = LineString(P).intersection(box(-H+20, -H+20, H-20, H-20)); g = max(getattr(g, 'geoms', [g]), key=lambda q: q.length); P = list(g.coords)
         o = dict(LX.get(t.get('name'), {}))
         if o.get('mid'): turn = lambda i: abs(math.remainder(math.atan2(P[i+1][1]-P[i][1], P[i+1][0]-P[i][0])-math.atan2(P[i][1]-P[i-1][1], P[i][0]-P[i-1][0]), math.tau)); o['mid'] = max(range(1, len(P)-1), key=turn)   # the mid station is where the line bends
-        lifts.append(dict(name=t.get('name', ''), kind=t['aerialway'], seats=int(t.get('aerialway:occupancy', 2)), pts=r1(P)) | o)
+        for q in o.get('mids', []): q['i'] = min(range(1, len(P)-1), key=lambda i: math.dist(P[i], q['at']))   # stations along the way
+        lifts.append(dict(name=t.get('name', ''), kind={'cable_car': 'tram'}.get(t['aerialway'], t['aerialway']), seats=int(t.get('aerialway:occupancy', 2)), pts=r1(P)) | o)
     elif (t.get('piste:type') == 'downhill' or C.get('connections') and t.get('piste:type') == 'connection' and 'Hike' not in t.get('name', '') or t.get('piste:type') == 'skitour' and t.get('name') == 'Lower Return to Lifts') and inside(P):   # the back bowls' way home is mapped as a tour track
         nm, df = NM.get('runs', {}).get(str(x['id']), (t.get('name', ''), t.get('piste:difficulty', '')))
         nm = NM.get('rename', {}).get(nm, nm)
         runs.append(dict(name=nm, diff=df, area=t.get('area') == 'yes' or x['id'] in NM.get('areas', []), back=t.get('piste:grooming') == 'backcountry', bumps=t.get('piste:grooming') == 'mogul', pts=r1(P)))
-    elif 'building' in t and inside(P):
+    elif 'building' in t and x['id'] not in C.get('drop_buildings', []) and inside(P):
         A = abs(sum(P[i][0]*P[i-1][1]-P[i-1][0]*P[i][1] for i in range(len(P))))/2
         if A < 12: continue
         # small sheds sitting on a lift terminal: the game draws its own station there
         ends = [p for w in E if w['type'] == 'way' and (w['tags'].get('aerialway') == 'chair_lift' or LX.get(w['tags'].get('name'), {}).get('ride')) for p in (loc(w['geometry'][0]['lon'], w['geometry'][0]['lat']), loc(w['geometry'][-1]['lon'], w['geometry'][-1]['lat']))]
         if A < 420 and any(math.dist(q, p) < 16 for q in ends for p in P): continue
-        blds.append(dict(name=t.get('name', ''), h=11 if A > 900 else 8 if A > 250 else 6 if A > 80 else 3.5, pts=r1(P[:-1])))
+        blds.append(dict(name=NM.get('buildings', {}).get(str(x['id']), t.get('name', '')), h=11 if A > 900 else 8 if A > 250 else 6 if A > 80 else 3.5, pts=r1(P[:-1])))
     elif t.get('amenity') == 'parking' and inside(P): lots.append(P)
     elif t.get('highway') in ('motorway', 'motorway_link', 'trunk', 'tertiary', 'secondary', 'residential', 'unclassified', 'service') and t.get('tunnel') != 'yes': roads.append((P, {'motorway': 12, 'trunk': 12, 'tertiary': 8, 'secondary': 8}.get(t['highway'], 6)))
 peaks = [dict(name=x['tags']['name'], ele=x['tags'].get('ele'), p=r1([loc(x['lon'], x['lat'])])[0]) for x in E if x['type'] == 'node' and x['tags'].get('natural') in ('peak', 'saddle') and x['tags'].get('name')]
@@ -94,6 +95,10 @@ clear |= raster(lambda d, q: [d.line(q([tuple(p) for p in r['pts']]), 255, r['la
 for q in C.get('houses', []): a, b = int(q['tub'][1]+H), int(q['tub'][0]+H); clear[a-5:a+5, b-5:b+5] = True; a, b = int(q['at'][1]+H), int(q['at'][0]+H); clear[a:a+32, b-14:b+14] = True   # and a yard to pull up in
 for m in C.get('landmarks', []):                          # room around a landmark tree, which the game draws itself
     a, b = int(m['p'][1]+H), int(m['p'][0]+H); clear[a-11:a+11, b-11:b+11] = True
+lakes = np.zeros((N, N), bool)                            # frozen lakes: no trees, flat ice
+if C.get('ice_lakes'):
+    W = [pts(x) for x in E if x['type'] == 'way' and x['tags'].get('natural') == 'water' and len(x['geometry']) > 3]; W = [p for p in W if Polygon(p).area > 500 and inside(p)]; print('lakes', len(W))
+    lakes = raster(lambda d, q: [d.polygon(q(p), 255) for p in W]) > 0; clear |= lakes
 chm[clear] = 0
 sm = nd.gaussian_filter(chm, .7); pk = (sm == nd.maximum_filter(sm, 5)) & (sm > 3)
 iy, ix = np.nonzero(pk); ht = sm[iy, ix]*1.05
@@ -166,7 +171,8 @@ if 'outcrops' in C:
     d = raw[:-1, :-1]; knob = d-nd.gaussian_filter(d, 6); a, b = np.gradient(nd.gaussian_filter(d, .6), 2); st = np.hypot(a, b); bare = np.clip((.20-nd.gaussian_filter(ndvi, 1))/.10, 0, 1)
     crop = np.clip(((knob-.5)/1.6).clip(0, 1)*.75+((st-.62)/.35).clip(0, 1)*.7, 0, 1)*bare*C['outcrops']; crop[(dens > .5) | plow[::2, ::2]] = 0
     near_runs = rmask(lambda r: r['diff'] in ('easy', 'novice', 'intermediate'), 22); crop[near_runs] = 0; crop[rmask(lambda r: r['diff'] in ('advanced', 'expert', 'extreme') and not r['area'], 7)] *= .55
-    crop = nd.gaussian_filter(crop, .8); print('outcrops: %.1f%% of the ground' % (100*(crop > .45).mean()))
+    crop[nd.binary_dilation(lakes[::2, ::2], iterations=4)] = 0; crop = nd.gaussian_filter(crop, .8); print('outcrops: %.1f%% of the ground' % (100*(crop > .45).mean()))
+ice = lakes[::2, ::2]; bump |= ice; groom |= ice; skied &= ~ice   # nothing else is both groomed and moguled: that pair means lake ice
 Image.fromarray(np.dstack([P2(bump)*255, P2(skied)*255, crop*255]).astype('u1')).save(f'{OUT}/core_bump.webp', quality=80, method=6)
 
 # ---- surroundings
@@ -190,7 +196,7 @@ lit = np.clip(1-(terr[iy, ix]-ground[iy, ix]-ht*.6)/6, 0, 1)
 o = np.lexsort((ix//150, iy//150)); q = lambda a: np.round(a).astype('u2')
 ts = min(18, 65535//N); X, Z = q((tx+H)*ts), q((tz+H)*ts); B = np.stack([X >> 8, X & 255, Z >> 8, Z & 255, q(ht*5), q(lit*255)], 1).astype('u1')[o]
 w = 1024; rows = -(-len(B)*2//w); buf = np.zeros(w*rows*3, 'u1'); buf[:B.size] = B.ravel(); Image.fromarray(buf.reshape(rows, w, 3)).save(f'{OUT}/trees.png', optimize=True)
-meta.update({k: C[k] for k in ('treeline', 'lake', 'ice', 'plaster', 'landmarks', 'gates', 'houses', 'towers') if k in C}); meta.update(treeScale=ts, spots=[dict(name=a, diff=b, p=[x, z]) for a, b, x, z in NM.get('spots', [])], trees=len(B), lifts=lifts, runs=runs, buildings=blds, peaks=peaks)
+meta.update({k: C[k] for k in ('treeline', 'lake', 'ice', 'plaster', 'landmarks', 'gates', 'houses', 'towers', 'sights', 'tents') if k in C}); meta.update(treeScale=ts, spots=[dict(name=a, diff=b, p=[x, z]) for a, b, x, z in NM.get('spots', [])], trees=len(B), lifts=lifts, runs=runs, buildings=blds, peaks=peaks)
 # ---- ways out: some bowls are mapped without the slope below them. From each loose end, find the natural line down to the nearest run or lift
 def ways_out():
     from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import dijkstra

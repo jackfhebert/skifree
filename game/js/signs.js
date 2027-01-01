@@ -6,7 +6,7 @@ const feet = m => m < 480 ? `${Math.max(10, Math.round(m * 3.28084 / 10) * 10).t
 const words = a => { const d = Math.abs(a) * 57.3; return d < 25 ? 'Straight' : d > 165 ? 'Behind you' : (d > 115 ? 'Turn around ' : '') + (a > 0 ? 'right' : 'left'); };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), short = l => l.name.replace(' Express', '');
 
-export function makeSigns({ guide, ski, terrain, cam, shape, visible, landmarks = [], onFound }) {
+export function makeSigns({ guide, ski, terrain, cam, shape, visible, landmarks = [], gates = [], onFound }) {
   const $ = id => document.getElementById(id), S = ski.s, box = $('signs'), row = box.lastElementChild, chip = $('finder'); let top = null, list = [], goal = null, picked = false, t = 0, way = null, trip = null, memo = {};
   const turn = (x, z, yaw) => wrap(yaw - Math.atan2(-(x - S.x), -(z - S.z)));   // to the right is positive
   const pick = (l, by) => { trip = null; goal = l; picked = by; t = 0; };
@@ -24,7 +24,7 @@ export function makeSigns({ guide, ski, terrain, cam, shape, visible, landmarks 
   function next() { const c = choices(); if (c.length) pick(c[(c.indexOf(goal) + 1) % c.length], true); }
   chip.onclick = () => { next(); $('view').focus(); };
 
-  const marks = [...ski.chairs, ...landmarks].map(l => { const e = document.createElement('span'); e.className = 'base'; e.innerHTML = '<b></b> <i></i>'; e.firstChild.textContent = liftName(l); e.style.display = 'none'; $('labels').append(e); return { l, e, p: new THREE.Vector3(l.base.x, terrain.height(l.base.x, l.base.z) + (l.h || 8) + 1, l.base.z), w: 0 }; }), q = new THREE.Vector3();
+  const marks = [...ski.chairs, ...landmarks, ...gates].map(l => { const e = document.createElement('span'); e.className = 'base'; e.innerHTML = '<b></b> <i></i>'; e.firstChild.textContent = l.sign || liftName(l); e.style.display = 'none'; $('labels').append(e); return { l, e, p: new THREE.Vector3(l.base.x, terrain.height(l.base.x, l.base.z) + (l.h || 8) + 1, l.base.z), w: 0 }; }), q = new THREE.Vector3();
   function update(dt, on) {
     const skiing = on && S.mode !== 'lift', yaw = cam.rotation.y;
     if (skiing && (t -= dt) < 0) { t = .25; if (trip?.aim) { goal = trip; way = trip.aim(); if (!way) { goal = guide.nearest(S.x, S.z, S.y); way = goal && guide.route(goal, S.x, S.z, S.y); } } else if (trip) { const p = guide.follow(memo, trip.lift || trip, S.x, S.z, S.y, trip.direct); if (p) { goal = p.to; way = p.way; } if (trip.here(S.x, S.z)) { const f = trip; pick(null, false); onFound?.(f); } } way = trip ? way : goal && guide.route(goal, S.x, S.z, S.y);

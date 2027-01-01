@@ -1,7 +1,7 @@
 // Finds the way: joins the real runs into a network, so any spot knows how to ski to each lift.
 const HARD = { novice: 1, easy: 1, intermediate: 1.1, advanced: 2.2, expert: 6, extreme: 8 };   // take the easier way home when there is one
 
-export const liftName = l => l.landmark ? l.name : l.kind === 'gondola' ? l.name.replace('Mt. Rainier ', '') : `${l.name.replace(' Express', '')} lift`;   // what a sign calls it
+export const liftName = l => l.landmark ? l.name : l.kind === 'gondola' || l.kind === 'tram' ? l.name.replace('Mt. Rainier ', '') : `${l.name.replace(' Express', '')} lift`;   // what a sign calls it
 
 export function makeGuide({ map, terrain, chairs, inside, bases, landmarks = [] }) {
   const H = terrain.base, N = [], grid = new Map(), CELL = 30, key = (x, z) => Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
@@ -61,7 +61,7 @@ export function makeGuide({ map, terrain, chairs, inside, bases, landmarks = [] 
   function connect(d) { d.linked = true; const wide = [[d.reach, 0], [130, .15], [260, .25], [420, .35]]; for (const [reach, loose] of wide) { d.reach = reach; d.loose = loose; d.off = loose > 0; ways.set(d, solve(d)); if (chairs.some(c => hop(c, d) < Infinity)) return; for (const m of hops.values()) m.delete(d); } d.lost = true; }
   function plan(dest, x, z, y, full = false) {
     if (dest.reach && !dest.linked) connect(dest);
-    const ride = c => 250 + Math.hypot(c.top.x - c.base.x, c.top.z - c.base.z) * .5, val = new Map(), then = new Map(); for (const c of chairs) { val.set(c, ride(c) + hop(c, dest)); then.set(c, null); }
+    const ride = c => (c.both ? 900 : 250) + Math.hypot(c.top.x - c.base.x, c.top.z - c.base.z) * .5, val = new Map(), then = new Map(); for (const c of chairs) { val.set(c, ride(c) + hop(c, dest)); then.set(c, null); }
     for (let i = 0; i < chairs.length; i++) { let done = true; for (const c of chairs) for (const d of chairs) { if (c === d) continue; const v = ride(c) + hop(c, d) + val.get(d); if (v < val.get(c) - 1) { val.set(c, v); then.set(c, d); done = false; } } if (done) break; }
     let way = route(dest, x, z, y), to = dest, best = way ? way.cost : Infinity; for (const c of chairs) { if (c === dest || val.get(c) === Infinity) continue; const w = route(c, x, z, y); if (w && w.cost + val.get(c) < best) { best = w.cost + val.get(c); way = w; to = c; } }
     if (!way) return null; const out = { to, way, cost: best }; if (!full) return out; const steps = out.steps = []; let [px, pz, py] = [x, z, y];

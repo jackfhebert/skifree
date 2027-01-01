@@ -19,9 +19,20 @@ def box(size): h = size / 2; return cx - h, cy - h, cx + h, cy + h
 def dem(name, size, step):
     # n x n samples whose pixel centres sit exactly on the mesh vertices
     n = int(size / step) + 1; h = step / 2; x0, y0, x1, y1 = box(size)
+    if n > 2800: return dem_tiles(name, n, step, x0 - h, y1 + h)   # the server refuses bigger ones
     curl(f'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox={x0-h},{y0-h},{x1+h},{y1+h}'
          f'&bboxSR={EPSG}&imageSR={EPSG}&size={n},{n}&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&f=image', f'{RAW}/dem_{name}.tif', 120)
     return f'dem {name} {n}'
+
+def dem_tiles(name, n, step, x0, y1, k=4):
+    import numpy as np, tifffile
+    ed = [round(i * n / k) for i in range(k + 1)]; o = np.zeros((n, n), 'f4'); f = f'{RAW}/dem_{name}_tile.tif'
+    for i in range(k):
+        for j in range(k):
+            a, b, c, d = ed[i], ed[i+1], ed[j], ed[j+1]
+            curl(f'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox={x0+a*step},{y1-d*step},{x0+b*step},{y1-c*step}'
+                 f'&bboxSR={EPSG}&imageSR={EPSG}&size={b-a},{d-c}&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&f=image', f, 60); o[c:d, a:b] = tifffile.imread(f)
+    os.remove(f); tifffile.imwrite(f'{RAW}/dem_{name}.tif', o); return f'dem {name} {n} (tiles)'
 
 def naip(name, size, n):
     x0, y0, x1, y1 = box(size)
@@ -31,7 +42,7 @@ def naip(name, size, n):
 
 def naip1():   # the same photo at 1 m, in tiles, for picking out single trees
     import numpy as np, tifffile
-    n = C['core_size']; k = 4; t = n // k; x0, _, _, y1 = box(n); o = np.zeros((n, n, 4), 'u1')
+    n = C['core_size']; k = 8 if n > 5600 else 4; t = n // k; x0, _, _, y1 = box(n); o = np.zeros((n, n, 4), 'u1')
     for i in range(k):
         for j in range(k):
             curl(f'https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox={x0+i*t},{y1-(j+1)*t},{x0+(i+1)*t},{y1-j*t}'

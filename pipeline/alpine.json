@@ -1,5 +1,7 @@
 {
  "name": "Alpine Meadows",
+ "ice_lakes": true,
+ "drop_buildings": [1136876717],
  "epsg": 26910,
  "center_utm": [738680, 4337864],
  "core_size": 5400,
@@ -173,7 +175,7 @@
   ],
   "areas": [909851370, 909851373]
  },
- "lifts": {
+ "lifts": {"Base to Base Gondola": {"to": "olympic", "cabin": 15330543, "tall": 17, "mids": [{"at": [-346.8, -1750.4], "look": "angle"}]}, 
   "Summit Six": {
    "name": "Summit Express"
   },

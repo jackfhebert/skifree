@@ -139,8 +139,9 @@ export function chairParts(seats) {
   for (const s of [-1, 1]) p.push([tube([[s * h, -2.02, -.3], [s * h, -2.5, -.26], [s * h, -2.78, -.1], [s * h, -2.8, .34]], .03, 8, 16), steel, HARD], [tube([[s * h, -2.42, -.24], [s * h, -2.4, .1], [s * h, -2.42, .42]], .022, 8, 8), dark, HARD], [tube([[s * h * .5, -2.42, .42], [s * h * .5, -2.9, .5], [s * h * .5, -3.2, .45]], .018, 6, 10), steel, HARD]);
   p.push([tube([[-h, -2.42, .42], [h, -2.42, .42]], .026, 8, 4), dark, HARD], [tube([[-h * .8, -3.2, .45], [h * .8, -3.2, .45]], .022, 8, 4), steel, HARD]); return build(p);
 }
-export function cabinParts() {
-  const red = 0xb32a2a, frame = 0x1d2430, p = [[tube([[0, .05, 0], [0, -.7, 0], [0, -1.2, 0]], .06, 10, 8), 0x7a838e, HARD], [rbox(.2, .2, .6, .05), 0x23272e, HARD, at(0, .02, 0)], [rbox(2.04, .22, 2.34, .1), red, HARD, at(0, -1.26, 0)], [rbox(2.04, .16, 2.34, .06), 0x2d343f, HARD, at(0, -3.76, 0)]];
+export function cabinParts(paint = 0xb32a2a, shut = false) {   // the gondola to Alpine is white with a red mark on the glass
+  const red = paint, frame = 0x1d2430, p = [[tube([[0, .05, 0], [0, -.7, 0], [0, -1.2, 0]], .06, 10, 8), 0x7a838e, HARD], [rbox(.2, .2, .6, .05), 0x23272e, HARD, at(0, .02, 0)], [rbox(2.04, .22, 2.34, .1), red, HARD, at(0, -1.26, 0)], [rbox(2.04, .16, 2.34, .06), 0x2d343f, HARD, at(0, -3.76, 0)]];
   for (const s of [-1, 1]) p.push([rbox(.08, 1, 2.3, .035), red, HARD, at(s * .97, -3.23, 0)], [rbox(1.98, 1, .08, .035), red, HARD, at(0, -3.23, s * 1.11)], [rbox(.1, 2.4, .1, .035), frame, HARD, at(s * .95, -2.5, 1.09)], [rbox(.1, 2.4, .1, .035), frame, HARD, at(s * .95, -2.5, -1.09)], [rbox(.05, 1.4, .06, .02), frame, HARD, at(s * .97, -2.05, 0)], [rbox(.1, .06, 2.2, .025), 0xe9edf2, HARD, at(s * .98, -2.75, 0)], [rbox(1.9, .06, .1, .025), 0xe9edf2, HARD, at(0, -2.75, s * 1.12)], [rbox(.03, .75, .3, .012), 0x3a4350, HARD, at(s * 1.03, -3.2, .5)]);
+  if (shut) { p.push([rbox(1.9, 1.4, 2.22, .1), 0x27303c, HARD, at(0, -2.05, 0)]); for (const s of [-1, 1]) p.push([rbox(.03, .44, .44, .01), 0xc8281f, HARD, at(s * .965, -2.3, 0)], [rbox(.44, .44, .03, .01), 0xc8281f, HARD, at(0, -2.3, s * 1.125)]); }
   return build(p);
 }

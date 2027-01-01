@@ -1,0 +1,161 @@
+{
+ "name": "Olympic Valley",
+ "epsg": 26910,
+ "center_utm": [
+  737310,
+  4341300
+ ],
+ "core_size": 6240,
+ "mid_size": 14400,
+ "far_size": 160000,
+ "sun": {
+  "azimuth": 115,
+  "altitude": 36
+ },
+ "places": {
+  "lodge": [
+   39.1962,
+   -120.2352
+  ],
+  "lot": [
+   39.1975,
+   -120.2335
+  ]
+ },
+ "boundary_relations": [
+  13336421
+ ],
+ "treeline": 2650,
+ "outcrops": 0.62,
+ "photo_crowns": true,
+ "thin_scenery": 0.3,
+ "lake": 1897.89,
+ "ways_out": true,
+ "connections": true,
+ "names": {
+  "buildings": {
+   "187059229": "Olympic House"
+  },
+  "rename": {
+   "Hill's - 2nd": "Hill's",
+   "Atkinson's - 3rd": "Atkinson's",
+   "Standteiner's - 4th": "Standteiner's",
+   "Marillac's - 5th": "Marillac's",
+   "Reuter's 6th": "Reuter's",
+   "Tomlinson's - 1st": "Tomlinson's",
+   "Moseley's (aka West Face)": "Moseley's",
+   "Water Fall Gully": "Waterfall Gully"
+  }
+ },
+ "ice_lakes": true,
+ "skip_lifts": [
+  "Summit Six",
+  "Alpine Bowl",
+  "Kangaroo",
+  "Roundhouse",
+  "Lakeview",
+  "Sherwood Express",
+  "Yellow",
+  "Scott",
+  "Subway",
+  "Meadow",
+  "Treeline Cirque",
+  "Sun Daddy",
+  "Sun Kid"
+ ],
+ "lifts": {
+  "Base to Base Gondola": {
+   "ride": true,
+   "both": "Olympic Valley",
+   "to": "alpine",
+   "cabin": 15330543,
+   "tall": 17,
+   "mids": [
+    {
+     "at": [
+      827,
+      485
+     ],
+     "stop": "KT-22",
+     "look": "m"
+    },
+    {
+     "at": [
+      1034,
+      1752
+     ],
+     "look": "angle"
+    }
+   ]
+  },
+  "Gold Coast Funitel": {
+   "ride": true,
+   "cabin": 15330543,
+   "seats": 28,
+   "big": 1.35,
+   "tall": 15
+  },
+  "Aerial Tram": {
+   "ride": true,
+   "cabin": 15330543,
+   "seats": 110,
+   "heights": [
+    6,
+    42,
+    34,
+    6
+   ]
+  },
+  "Wa She Shu": {
+   "fast": true
+  }
+ },
+ "sights": [
+  {
+   "name": "Five Lakes",
+   "from": "Base to Base Gondola",
+   "by": [
+    880,
+    790
+   ],
+   "at": [
+    270,
+    1400
+   ],
+   "near": 190,
+   "slow": 0.2,
+   "up": 0.12,
+   "say": "Five Lakes!"
+  }
+ ],
+ "tents": [
+  [
+   330,
+   1262,
+   15764004,
+   2.2
+  ],
+  [
+   336,
+   1269,
+   3112912,
+   2.9
+  ],
+  [
+   331,
+   1268,
+   0,
+   0
+  ]
+ ],
+ "rope_out": [[1424, -862, 18], [1427, -885, 18], [1426, -910, 20], [1414, -935, 20], [1400, -950, 20]],
+ "drop_buildings": [
+  1355430438,
+  187059280,
+  1136876714,
+  1136876715,
+  1136876716,
+  1136876717
+ ],
+ "plaster": 0.06
+}
