@@ -58,7 +58,7 @@ for x in E:
         if A < 420 and any(math.dist(q, p) < 16 for q in ends for p in P): continue
         blds.append(dict(name=t.get('name', ''), h=11 if A > 900 else 8 if A > 250 else 6 if A > 80 else 3.5, pts=r1(P[:-1])))
     elif t.get('amenity') == 'parking' and inside(P): lots.append(P)
-    elif t.get('highway') in ('motorway', 'motorway_link', 'tertiary', 'secondary', 'residential', 'unclassified', 'service') and t.get('tunnel') != 'yes': roads.append((P, {'motorway': 12, 'tertiary': 8, 'secondary': 8}.get(t['highway'], 6)))
+    elif t.get('highway') in ('motorway', 'motorway_link', 'trunk', 'tertiary', 'secondary', 'residential', 'unclassified', 'service') and t.get('tunnel') != 'yes': roads.append((P, {'motorway': 12, 'trunk': 12, 'tertiary': 8, 'secondary': 8}.get(t['highway'], 6)))
 peaks = [dict(name=x['tags']['name'], ele=x['tags'].get('ele'), p=r1([loc(x['lon'], x['lat'])])[0]) for x in E if x['type'] == 'node' and x['tags'].get('natural') in ('peak', 'saddle') and x['tags'].get('name')]
 peaks = list({p['name']: p for p in peaks}.values())
 runs += [dict(area=False, back=False, bumps=False) | r for r in C.get('extra_runs', [])]   # runs the map lacks, drawn on the terrain

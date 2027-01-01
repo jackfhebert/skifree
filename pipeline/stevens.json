@@ -1,0 +1,23 @@
+{
+ "name": "Stevens Pass",
+ "epsg": 26910,
+ "center_utm": [643310, 5288640],
+ "core_size": 3600,
+ "mid_size": 14400,
+ "far_size": 160000,
+ "sun": {"azimuth": 122, "altitude": 40},
+ "places": {
+  "lodge": [47.7446948, -121.0899576],
+  "lot": [47.7462, -121.0895]
+ },
+ "boundary_ways": [1564558952],
+ "treeline": 1850,
+ "photo_crowns": true,
+ "thin_scenery": 0.45,
+ "ways_out": true,
+ "connections": true,
+ "names": {
+  "note": "tidied names, by OpenStreetMap name",
+  "rename": {"Orion Chules": "Orion Chutes", "Big Chief cliffs": "Big Chief Cliffs", "Tye Cliffs/Chutes": "Tye Chutes", "Schim 3 Meadows": "Schim's Meadows", "Out of Bounds Woods": ""}
+ }
+}

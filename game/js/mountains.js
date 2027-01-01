@@ -35,6 +35,14 @@ export const MOUNTAINS = {
       ['Top of Scott', down(C, 30, 14, 14), on(lx, lz, 40)],
       ['Lake Tahoe', by(K, -60, 10, 40), V(12000, 1900, K.top.z + 2500)],
       ['Broccoli Tree', on(828, -1322, 7), on(841, -1362, 7)]]; } },
+  stevens: { name: 'Stevens Pass', blurb: 'Two sides of one mountain. 10 chairlifts', data: 'stevens', snacks: [['Granite Peaks Lodge', 'Granite Peaks Lodge'], ['Pacific Crest Lodge', 'Pacific Crest Lodge'], ['Tye Creek Lodge', 'Tye Creek Lodge']], home: 'Skyline Express', bases: { 'Skyline Express': 'Base' }, starts: ['Daisy', 'Hogsback Express', 'Skyline Express', 'Brooks Express', "Kehr's Chair", 'Tye Mill', '7th Heaven', 'Double Diamond', 'Jupiter Express', 'Southern Cross'],
+    views({ map, V, on, by, down, L }) { const [lx, lz] = map.places.lodge, K = L['Skyline Express'], H = L['Hogsback Express'], J = L['Jupiter Express'], X = L['Southern Cross'], D = L['7th Heaven']; return [
+      ['Parking lot', on(...map.places.lot, 8), on(H.top.x, H.top.z, 60)],
+      ['Trail map view', on(lx + 250, lz - 700, 640), on(H.top.x + 100, H.top.z, 0)],
+      ['Top of Skyline', down(K, 40, 14, 16), on(lx, lz, 40)],
+      ['Top of 7th Heaven', down(D, 20, 10, 12), on(lx, lz, 40)],
+      ['Mill Valley', on(J.base.x + 250, J.base.z + 400, 420), on((J.top.x + X.top.x) / 2, (J.top.z + X.top.z) / 2, 0)],
+      ['Top of Southern Cross', down(X, 30, 14, 14), on(X.base.x, X.base.z, 40)]]; } },
   crystal: { name: 'Crystal Mountain', blurb: 'Huge, with Mt. Rainier next door. 9 chairlifts and a gondola', data: 'crystal', snacks: [['Mountain Commons Lodge', 'Mountain Commons'], ['Campbell Basin Lodge', 'Campbell Basin Lodge'], ['Summit House', 'Summit House']], home: 'Chinook Express', bases: { 'Chinook Express': 'Base' }, starts: ['Mt. Rainier Gondola', 'Chinook Express', 'Rainier Express', 'Forest Queen Express', 'Green Valley', 'Northway', 'Chair 6', 'Quicksilver'],
     views({ map, V, on, by, down, L }) { const [lx, lz] = map.places.lodge, G = L['Mt. Rainier Gondola'], C = L['Chair 6'], Q = L['Forest Queen Express'], N = L['Northway'], Y = L['Green Valley'], [rx, rz] = map.places.rainier; return [
       ['Parking lot', on(...map.places.lot, 8), on(G.top.x + 300, G.top.z, 60)],
