@@ -69,6 +69,13 @@ if os.path.exists(f"{RAW}/area.json"): area = lambda: "boundary (kept)"
 jobs = [lambda: dem('core', C['core_size'], 2), lambda: dem('mid', C['mid_size'], 12), lambda: dem('far', C['far_size'], 160),
         lambda: naip('core', C['core_size'], C['core_size'] // 2), lambda: naip('mid', C['mid_size'], 1200), osm, area]
 if C.get('photo_crowns'): jobs.append(naip1)
+if 'peak' in C:                                          # one far mountain on its own finer grid
+    def peak():
+        k = C['peak']; n = 401; s = k['size']/(n-1); h = k['size']/2+s/2; x, y = cx+k['at'][0], cy-k['at'][1]
+        curl(f'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox={x-h},{y-h},{x+h},{y+h}'
+             f'&bboxSR={EPSG}&imageSR={EPSG}&size={n},{n}&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&f=image', f'{RAW}/dem_peak.tif', 120)
+        return 'dem peak'
+    jobs.append(peak)
 bad = 0
 with cf.ThreadPoolExecutor(7) as ex:
     for f in cf.as_completed([ex.submit(j) for j in jobs]):

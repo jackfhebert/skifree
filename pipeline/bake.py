@@ -24,6 +24,9 @@ k = np.clip((slope-38)/12, 0, 1); core = core*k + nd.gaussian_filter(core, 2.2)*
 meta = dict(name=C['name'], core=save_h('core', core), mid=save_h('mid', mid), far=save_h('far', far),
             coreSize=N, midSize=C['mid_size'], farSize=C['far_size'], sun=C['sun'])
 
+if 'peak' in C:                                          # one far mountain worth a closer look, on its own finer grid
+    z = tifffile.imread(f'{RAW}/dem_peak.tif').astype('f4'); meta.update(peak=dict(save_h('peak', z), at=C['peak']['at'], bare=C['peak'].get('bare', 0)), peakSize=C['peak']['size'])
+
 ground = nd.zoom(core[:-1, :-1], 2, order=1, grid_mode=True, mode='nearest')   # 1 m
 def at(z, step, half, x, y):
     x, y = np.broadcast_arrays(x, y); q = [(np.atleast_1d(y)+half)/step, (np.atleast_1d(x)+half)/step]
@@ -110,7 +113,12 @@ if 'thin_scenery' in C:                                  # fewer trees well outs
     ring = raster(lambda d, q: d.polygon(q(area.buffer(200).exterior.coords), 255)) > 0; s = ring[iy, ix] | (rng.random(len(ix)) < C['thin_scenery']); iy, ix, ht = iy[s], ix[s], ht[s]*np.where(ring[iy[s], ix[s]], 1, 1.12)
 if C.get('photo_crowns'):                                 # single firs the canopy map missed, picked out of a 1 m aerial photo: dark, but still green (rock shade is grey, brush is bright)
     n1 = np.load(f'{RAW}/naip1.npy').astype('f4'); g1 = nd.gaussian_filter(n1, (.6, .6, 0)); l1 = g1[..., :3].mean(-1); v1 = (g1[..., 3]-g1[..., 0])/(g1[..., 3]+g1[..., 0]+1); green = (2*g1[..., 1]-g1[..., 0]-g1[..., 2])/(g1[..., :3].sum(-1)+1)
-    con = (l1 < 66) & (v1 > .13) & (green > .035); q1 = nd.gaussian_filter(np.where(con, np.clip(84-n1[..., :3].mean(-1), 0, 60), 0), .8); wide = nd.gaussian_filter(con.astype('f4'), 3)
+    con = (l1 < 66) & (v1 > .13) & (green > .035)
+    if 'crown_texture' in C:                              # shaded grass is as dark and green as a fir, but smooth: crowns are bumpy, tip against shadow
+        lr = n1[..., :3].mean(-1); m1 = nd.gaussian_filter(lr, 3); con &= np.sqrt(np.maximum(nd.gaussian_filter(lr*lr, 3)-m1*m1, 0)) > C['crown_texture']*np.maximum(m1, 18)
+        for sel, w in ((('easy', 'novice', 'intermediate'), 26), (('advanced', 'expert'), 13)):   # shadows falling across a run look like crowns too
+            con &= ~(raster(lambda d, q: [d.line(q([tuple(p) for p in r['pts']]), 255, w) for r in runs if r['diff'] in sel and not r['area'] and 'rees' not in r['name']]) > 0)
+    q1 = nd.gaussian_filter(np.where(con, np.clip(84-n1[..., :3].mean(-1), 0, 60), 0), .8); wide = nd.gaussian_filter(con.astype('f4'), 3)
     old = np.zeros((N, N), bool); old[np.clip(iy, 0, N-1).astype(int), np.clip(ix, 0, N-1).astype(int)] = True; gap = nd.distance_transform_edt(~old)
     zone = raster(lambda d, q: d.polygon(q(area.buffer(120).exterior.coords), 255)) > 0
     py, px = np.nonzero((q1 == nd.maximum_filter(q1, 5)) & (q1 > 14) & (gap > 3) & zone & ~clear); hh = np.clip(5+13*wide[py, px]+rng.normal(0, 1.6, len(py)), 4, 22)
@@ -159,12 +167,16 @@ if 'outcrops' in C:
     crop = np.clip(((knob-.5)/1.6).clip(0, 1)*.75+((st-.62)/.35).clip(0, 1)*.7, 0, 1)*bare*C['outcrops']; crop[(dens > .5) | plow[::2, ::2]] = 0
     near_runs = rmask(lambda r: r['diff'] in ('easy', 'novice', 'intermediate'), 22); crop[near_runs] = 0; crop[rmask(lambda r: r['diff'] in ('advanced', 'expert', 'extreme') and not r['area'], 7)] *= .55
     crop = nd.gaussian_filter(crop, .8); print('outcrops: %.1f%% of the ground' % (100*(crop > .45).mean()))
-Image.fromarray(np.dstack([P2(groom)*255, P2(plow[::2, ::2])*255, dens*255]).astype('u1')).save(f'{OUT}/core_mask.webp', quality=85, method=6)
 Image.fromarray(np.dstack([P2(bump)*255, P2(skied)*255, crop*255]).astype('u1')).save(f'{OUT}/core_bump.webp', quality=80, method=6)
 
 # ---- surroundings
 nm = tifffile.imread(f'{RAW}/naip_mid.tif').astype('f4'); l = nm[..., :3].mean(-1); v = (nm[..., 3]-nm[..., 0])/(nm[..., 3]+nm[..., 0]+1)
-forest = nd.gaussian_filter(((l < 85) & (v > .1)).astype('f4'), .8)
+forest = nd.gaussian_filter((((l < 85) & (v > .1)) | (l < C.get('forest_shadow', 0))).astype('f4'), .8)
+floor = dens
+if C.get('keep_floor'):                                  # near the edge of the map, and well outside the boundary, the ground is forest wherever the wider photo says so, to meet the surroundings without a line
+    q = (np.arange(N//2)*2+1-H)/C['mid_size']*len(forest)+len(forest)/2-.5; wide_f = nd.map_coordinates(forest, np.meshgrid(q, q, indexing='ij'), order=1)
+    far_out = np.clip(nd.distance_transform_edt(~ring[::2, ::2])*2/250, 0, 1); e_ = np.minimum(np.arange(N//2), N//2-1-np.arange(N//2))*2; far_out = np.maximum(far_out, np.clip(1.15-np.minimum.outer(e_, e_)/600, 0, 1)); floor = np.maximum(dens, wide_f*far_out*~plow[::2, ::2])
+Image.fromarray(np.dstack([P2(groom)*255, P2(plow[::2, ::2])*255, floor*255]).astype('u1')).save(f'{OUT}/core_mask.webp', quality=85, method=6)
 ms = np.clip(1-(mh-mid-4)/25, 0, 1)[:-1, :-1]
 road = np.zeros_like(forest)                             # blue: highways through the valley
 if os.path.exists(f'{RAW}/highways.json'):

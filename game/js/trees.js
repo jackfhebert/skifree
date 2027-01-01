@@ -8,7 +8,7 @@ function fir(tiers, sides, star, trunk) {
     const f = t / tiers, y0 = .07 + .90 * f, y1 = Math.min(1, y0 + 1.75 / tiers * (1 - f * .35)), r = (1 - f) ** .85 * (1 - .03 * t) + .03, b = p.length / 3;
     for (let i = 0; i < sides; i++) {
       const a = (i + t * .5) / sides * Math.PI * 2, rr = r * (star && i % 2 ? .62 : 1), dy = star && i % 2 ? .025 : -.012;
-      p.push(Math.cos(a) * rr, y0 + dy, Math.sin(a) * rr); nn.push(Math.cos(a) * .8, .6, Math.sin(a) * .8); s.push(tiers === 1 ? .62 : star && i % 2 ? .25 : 1);
+      p.push(Math.cos(a) * rr, y0 + dy, Math.sin(a) * rr); nn.push(Math.cos(a) * .8, .6, Math.sin(a) * .8); s.push(tiers === 1 ? .62 : star ? (i % 2 ? .25 : 1) : .78);
     }
     p.push(0, y1, 0); nn.push(0, 1, 0); s.push(tiers === 1 ? .3 : t === tiers - 1 ? .8 : .15);
     for (let i = 0; i < sides; i++) ix.push(b + i, b + sides, b + (i + 1) % sides);
@@ -33,7 +33,7 @@ const makeMaterial = near => new THREE.ShaderMaterial({ side: near ? THREE.Doubl
     #endif
     float f=noise(vec2(vL.x*5.+vL.y*3.1,vL.z*5.-vL.y*3.7)+vSeed*40.), f2=noise(vec2(vL.x*15.-vL.y*9.,vL.z*15.+vL.y*11.));
     vec3 a=mix(vec3(.030,.062,.050),vec3(.085,.125,.080),f*.7+.3*fract(vSeed*13.));
-    float t=max(vTip,0.), nr=1.-smoothstep(80.,500.,d); float sn=smoothstep(.62,.98,t*.62+f*.30+f2*.28+vY*.08)*mix(mix(.5,1.,sierra),1.,1.-smoothstep(60.,260.,d)); sn=mix(smoothstep(.55,1.05,t*.75+vY*.35)*.30+.07*fract(vSeed*7.),sn,nr); a=mix(mix(vec3(.026,.050,.055),vec3(.045,.072,.070),fract(vSeed*13.)),a,nr); 
+    float t=max(vTip,0.), nr=1.-smoothstep(80.,500.,d); float cake=.13*(1.-sierra)*(1.-smoothstep(130.,260.,d)); float sn=smoothstep(.62-cake,.98-cake,t*.62+f*.30+f2*.28+vY*.08)*mix(mix(.5,1.,sierra),1.,1.-smoothstep(60.,260.,d)); sn=mix(smoothstep(.55,1.05,t*.75+vY*.35)*.30+.07*fract(vSeed*7.),sn,nr); a=mix(mix(vec3(.026,.050,.055),vec3(.045,.072,.070),fract(vSeed*13.)),a,nr); 
     if(sierra>.5){ a=mix(vec3(.020,.040,.026),vec3(.062,.088,.045),f*.6+.4*fract(vSeed*13.)); sn*=.24*step(.35,fract(vSeed*31.))*nr; } a=mix(a,vec3(.84,.88,.94),sn*.85); if(vTip<-.01) a=vec3(.10,.075,.06);
     float ao=mix(.42,1.,clamp(vTip,0.,1.)*.6+vY*.4);
     // light wraps softly through the boughs
@@ -51,7 +51,7 @@ export function buildTrees(map, img, terrain, edge) {
   const m = img.midTex, W = m.width, cs = map.midSize / W;
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     const x = i * cs - map.midSize / 2, z = j * cs - map.midSize / 2; if (Math.max(Math.abs(x + 6), Math.abs(z + 6)) > edge || (x >= -C && x < C && z >= -C && z < C)) continue;
-    const o = (j * W + i) * 4, f = m.data[o + 1] / 255; let k = f > .5 ? f * 1.1 : 0;
+    const o = (j * W + i) * 4, f = m.data[o + 1] / 255; let k = f > (U.sierra.value ? .5 : .3) ? f * 1.1 : 0;
     for (; R() < k; k--) add(x + R() * cs, z + R() * cs, 13 + R() * 19, m.data[o] / 255);
   }
   // trunks in 8 m buckets, for collisions

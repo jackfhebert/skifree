@@ -46,6 +46,13 @@
   }
  },
  "photo_trees": false,
+ "photo_crowns": true,
+ "forest_shadow": 40,
+ "keep_floor": true,
+ "crown_texture": 0.32,
+ "tree_height": 1.25,
+ "plaster": 0.05,
+ "peak": {"at": [-20596, 9304], "size": 16000, "bare": -0.15},
  "thin_scenery": 0.5,
  "joins": [
   [

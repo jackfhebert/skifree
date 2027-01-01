@@ -28,9 +28,12 @@ function normalTexture(h, n, step) {
 }
 
 const FRAG = GLSL + /* glsl */`
-varying vec3 vW; uniform sampler2D slopeTex; uniform float size, texN, lake, ice, plaster, treeline;
+varying vec3 vW; uniform sampler2D slopeTex; uniform vec2 mid0; uniform float size, texN, lake, ice, plaster, treeline;
 #ifdef CORE
 uniform sampler2D shadeTex, maskTex, bumpTex, mogulTex, windTex, trackTex, passTex;
+#endif
+#ifdef HOLED
+uniform vec3 peakBox;
 #endif
 #ifdef MID
 uniform sampler2D midTex; uniform float treeEdge;
@@ -46,13 +49,17 @@ void main(){
 #endif
 #endif
 #endif
-  vec2 uv=(vW.xz/size+.5), tuv=(uv*(texN-1.)+.5)/texN;
+#ifdef HOLED
+  { vec2 q=abs(vW.xz-peakBox.xy); if(max(q.x,q.y)<peakBox.z-60.) discard; }   // the big volcano has its own, finer ground
+#endif
+  vec2 uv=((vW.xz-mid0)/size+.5), tuv=(uv*(texN-1.)+.5)/texN;
   vec2 g=texture2D(slopeTex,tuv).xy, g0=g; float dist=distance(vW,cameraPosition);
   float big=fbm(vW.xz*.035), n1=noise(vW.xz*.45);
   float steep=1./sqrt(1.+dot(g,g)), sun=1., floorDark=0., wood=0.; vec3 snow=vec3(.90,.925,.96)*(1.-.13*sierra);
   float near=1.-smoothstep(60.,420.,dist), crop=0., groom=0., bumps=0., plow=0., ao=1.;
 #ifdef CORE
   vec3 m=texture2D(maskTex,uv).rgb; sun=texture2D(shadeTex,uv).r; vec3 bs=texture2D(bumpTex,uv).rgb; bumps=bs.r; crop=bs.b; groom=m.r; plow=smoothstep(.3,.6,m.g)*(1.-groom); floorDark=m.b;
+  wood=smoothstep(.16,.5,m.b+(noise(vW.xz*.05)-.5)*.5)*.6*smoothstep(size*.5-620.,size*.5-60.,max(abs(vW.x),abs(vW.z)))*(1.-groom)*(1.-sierra);   // meets the far forest without a line
   // slopes of the lookups are taken first, so each one can be skipped where it would not show
   vec2 px1=dFdx(vW.xz), py1=dFdy(vW.xz); vec3 mg=vec3(.42,0.,0.), wd=vec3(.5,0.,0.); float tr=0.;
   if(bumps>.01) mg=textureGrad(mogulTex,vW.xz/MSIZE,px1/MSIZE,py1/MSIZE).xyz;
@@ -94,7 +101,7 @@ void main(){
   a=mix(a,rock,rk*.93); }
   a=mix(a,mix(vec3(.060,.063,.070)+.045*n1,vec3(.34,.35,.37),smoothstep(.50,.72,big+.25*n1)*.55),plow);   // wet pavement, slush in places
   a*=ao; a=mix(a*(1.-floorDark*.30),a*mix(vec3(1.),vec3(.34,.40,.47),floorDark),1.-sierra);   // deep shade under thick forest
-  a=mix(a,mix(vec3(.055,.085,.075),mix(vec3(.42,.48,.52),vec3(.13,.17,.17),sierra),mix(.05,.22,sierra)+.25*noise(vW.xz*.09)*big),wood*.9);
+  a=mix(a,mix(mix(vec3(.026,.046,.058),vec3(.055,.085,.075),sierra),mix(vec3(.42,.48,.52),vec3(.13,.17,.17),sierra),mix(.02,.22,sierra)+mix(.12,.25,sierra)*noise(vW.xz*.09)*big),wood*mix(.975,.9,sierra));
 #ifdef FAR
   a=mix(a,vec3(.16,.19,.15),smoothstep(700.,250.,el)*.75); if(el<3.) a=vec3(.07,.13,.20);
 #endif
@@ -132,15 +139,15 @@ function indexFor(c, stride) {
   edge.forEach((f, s) => { for (let k = 0; k < c; k += stride) { const a = f(k), b = f(k + stride), p = S + s * w + k, q = p + stride; ix.push(a, b, p, b, q, p); } });
   return new THREE.BufferAttribute(new Uint16Array(ix), 1);
 }
-function grid({ h, n, size, chunk, strides, dists, skirt, hole, material }) {
+function grid({ h, n, size, chunk, strides, dists, skirt, hole, material, at = [0, 0] }) {
   const step = size / (n - 1), half = size / 2, w = chunk + 1, group = new THREE.Group(), idx = strides.map(s => indexFor(chunk, s)), tiles = [];
   for (let cj = 0; cj < n - 1; cj += chunk) for (let ci = 0; ci < n - 1; ci += chunk) {
     if (hole && ci >= hole[0] && ci + chunk <= hole[1] && cj >= hole[0] && cj + chunk <= hole[1]) continue;
     const p = new Float32Array((w * w + 4 * w) * 3); let lo = 1e9, hi = -1e9;
-    const put = (o, i, j, dy) => { const y = h[(cj + j) * n + ci + i]; p[o * 3] = (ci + i) * step - half; p[o * 3 + 1] = y - dy; p[o * 3 + 2] = (cj + j) * step - half; if (y < lo) lo = y; if (y > hi) hi = y; };
+    const put = (o, i, j, dy) => { const y = h[(cj + j) * n + ci + i]; p[o * 3] = (ci + i) * step - half + at[0]; p[o * 3 + 1] = y - dy; p[o * 3 + 2] = (cj + j) * step - half + at[1]; if (y < lo) lo = y; if (y > hi) hi = y; };
     for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) put(j * w + i, i, j, 0);
     for (let k = 0; k < w; k++) { put(w * w + k, k, 0, skirt); put(w * w + w + k, k, chunk, skirt); put(w * w + 2 * w + k, 0, k, skirt); put(w * w + 3 * w + k, chunk, k, skirt); }
-    const pos = new THREE.BufferAttribute(p, 3), c = new THREE.Vector3((ci + chunk / 2) * step - half, (lo + hi) / 2, (cj + chunk / 2) * step - half);
+    const pos = new THREE.BufferAttribute(p, 3), c = new THREE.Vector3((ci + chunk / 2) * step - half + at[0], (lo + hi) / 2, (cj + chunk / 2) * step - half + at[1]);
     const sph = new THREE.Sphere(c, Math.hypot(chunk * step * .7072, (hi - lo) / 2 + skirt));
     let ids = idx;
     if (hole && ci < hole[1] && ci + chunk > hole[0] && cj < hole[1] && cj + chunk > hole[0]) {   // tile straddles the hole: cut it cell by cell
@@ -170,7 +177,7 @@ export function buildTerrain(map, img, treeEdge) {
   for (const k of ['core', 'mid', 'far']) { H[k] = decodeHeights(img[k], map[k]); at[k] = sampler(H[k], map[k].n, map[k + 'Size']); }
   buildRamps(map, H.core, at.core, img.bump);
   const make = (k, def, extra) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { [def]: 1 }, vertexShader: VERT, fragmentShader: FRAG,
-    uniforms: { ...U, size: { value: map[k + 'Size'] }, texN: { value: map[k].n }, lake: { value: map.lake ?? -999 }, ice: { value: map.ice || 0 }, plaster: { value: map.plaster || 0 }, treeline: { value: map.treeline ?? 1720 }, slopeTex: { value: normalTexture(H[k], map[k].n, map[k + 'Size'] / (map[k].n - 1)) }, ...extra } });
+    uniforms: { ...U, mid0: { value: new THREE.Vector2() }, size: { value: map[k + 'Size'] }, texN: { value: map[k].n }, lake: { value: map.lake ?? -999 }, ice: { value: map.ice || 0 }, plaster: { value: map.plaster || 0 }, treeline: { value: map.treeline ?? 1720 }, slopeTex: { value: normalTexture(H[k], map[k].n, map[k + 'Size'] / (map[k].n - 1)) }, ...extra } });
   const hole = (inner, outer) => { const c = map[outer].n - 1, s = map[outer + 'Size'] / c, a = (map[outer + 'Size'] - map[inner + 'Size']) / 2 / s; return [Math.round(a), Math.round(c - a)]; };
   const tex = o => ({ value: dataTexture(o) }), moguls = makeMoguls(), wind = makeWind(), glf = v => v.toFixed(4);
   const fine = { mogulTex: { value: moguls.tex }, windTex: { value: wind.tex }, trackTex: { value: makeTracks() }, passTex: { value: makePasses(map) } };
@@ -180,7 +187,8 @@ export function buildTerrain(map, img, treeEdge) {
   const hTex = new THREE.DataTexture(H.core, map.core.n, map.core.n, THREE.RedFormat, THREE.FloatType); hTex.needsUpdate = true;
   const patch = new THREE.Mesh(patchGeometry(60, .4), new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { ...coreMat.defines, PATCH: 1 }, vertexShader: PVERT, fragmentShader: FRAG, uniforms: { ...coreMat.uniforms, hTex: { value: hTex } } })); patch.frustumCulled = false; patch.renderOrder = -.95; patch.visible = false; group.add(patch);
   grids.push(grid({ h: H.mid, n: map.mid.n, size: map.midSize, chunk: 50, strides: [1, 2, 5], dists: [1800, 5000], skirt: 60, hole: hole('core', 'mid'), material: make('mid', 'MID', { midTex: tex(img.midTex), treeEdge: { value: treeEdge } }) }));
-  grids.push(grid({ h: H.far, n: map.far.n, size: map.farSize, chunk: 50, strides: [1, 2, 5], dists: [14000, 38000], skirt: 300, hole: hole('mid', 'far'), material: make('far', 'FAR', {}) }));
+  grids.push(grid({ h: H.far, n: map.far.n, size: map.farSize, chunk: 50, strides: [1, 2, 5], dists: [14000, 38000], skirt: 300, hole: hole('mid', 'far'), material: make('far', 'FAR', map.peak ? { peakBox: { value: new THREE.Vector3(...map.peak.at, map.peakSize / 2) } } : {}) }));
+  if (map.peak) { grids[2].material.defines.HOLED = 1; H.peak = decodeHeights(img.peak, map.peak); grids.push(grid({ h: H.peak, n: map.peak.n, size: map.peakSize, at: map.peak.at, chunk: 50, strides: [1, 2, 5], dists: [26000, 60000], skirt: 120, material: make('peak', 'FAR', { mid0: { value: new THREE.Vector2(...map.peak.at) }, plaster: { value: map.peak.bare } }) })); }
   grids.forEach(g => group.add(g.group));
   const inn = (x, z, k) => Math.abs(x) <= map[k + 'Size'] / 2 && Math.abs(z) <= map[k + 'Size'] / 2;
   const px = (im, c) => (x, z) => { const n = im.width, u = Math.min(Math.max((x / map.coreSize + .5) * n - .5, 0), n - 1.001), v = Math.min(Math.max((z / map.coreSize + .5) * n - .5, 0), n - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, k = (j * n + i) * 4 + c, d = im.data; return ((d[k] * (1 - a) + d[k + 4] * a) * (1 - b) + (d[k + n * 4] * (1 - a) + d[k + n * 4 + 4] * a) * b) / 255; };

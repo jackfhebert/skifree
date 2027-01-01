@@ -26,7 +26,7 @@ const pause = () => new Promise(r => setTimeout(r));
 async function start() {
   const players = makePlayers(); await players.ready(); const id = await choose(players), mountain = MOUNTAINS[id], DATA = `data/${mountain.data}/`; document.title = `${mountain.name} | Skittle Summit`; document.querySelectorAll('#loading h1, header h1').forEach(e => e.textContent = mountain.name);
   const say = (t, f) => { $('status').textContent = t; $('bar').firstChild.style.width = f * 100 + '%'; };
-  const map = await (await fetch(DATA + 'map.json')).json(), races = await fetch(`data/races/${id}.json`).then(r => r.json()).catch(() => []), img = {}; let done = 0; const names = Object.keys(FILES);
+  const map = await (await fetch(DATA + 'map.json')).json(), races = await fetch(`data/races/${id}.json`).then(r => r.json()).catch(() => []), img = {}; let done = 0; if (map.peak) FILES.peak = 'peak_h.png'; const names = Object.keys(FILES);
   await Promise.all(names.map(async k => { img[k] = await loadPixels(DATA + FILES[k]); say('Loading the mountain', ++done / names.length * .6); }));
   setSun(map.sun); U.sierra.value = mountain.sierra ? 1 : 0; if (mountain.sierra) { U.sunCol.value.setRGB(2.62, 2.34, 1.96); U.skyCol.value.setRGB(.36, .55, .98); }
   // a small copy of the sun map, so the skier darkens in the shade

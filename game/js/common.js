@@ -33,7 +33,7 @@ vec3 light(vec3 albedo, vec3 n, float sun){
 vec3 haze(vec3 c, vec3 world){
   vec3 v=world-cameraPosition; float d=length(v); v/=d;
   float f=1.-exp(-pow(d*mix(1.25e-5,3.4e-5,sierra),1.25)); 
-  return mix(c, skyColor(normalize(vec3(v.x,max(v.y,0.)*.5+.02,v.z)))*.95, f);
+  return mix(c, skyColor(normalize(vec3(v.x,max(v.y,0.)*.5+.02,v.z)))*mix(mix(vec3(.95),vec3(.50,.66,.88),smoothstep(.03,.25,f)),vec3(.95),sierra), f);   // far forest goes deep blue
 }`;
 
 // Plain lit material (buildings, towers, chairs). Vertex colours; snow settles on upward faces.
