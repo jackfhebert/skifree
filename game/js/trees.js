@@ -33,7 +33,7 @@ const makeMaterial = near => new THREE.ShaderMaterial({ side: near ? THREE.Doubl
     #endif
     float f=noise(vec2(vL.x*5.+vL.y*3.1,vL.z*5.-vL.y*3.7)+vSeed*40.), f2=noise(vec2(vL.x*15.-vL.y*9.,vL.z*15.+vL.y*11.));
     vec3 a=mix(vec3(.030,.062,.050),vec3(.085,.125,.080),f*.7+.3*fract(vSeed*13.));
-    float t=max(vTip,0.), nr=1.-smoothstep(80.,500.,d); float sn=smoothstep(.62,.98,t*.62+f*.30+f2*.28+vY*.08); sn=mix(smoothstep(.55,1.05,t*.75+vY*.35)*.55+.12*fract(vSeed*7.),sn,nr); 
+    float t=max(vTip,0.), nr=1.-smoothstep(80.,500.,d); float sn=smoothstep(.62,.98,t*.62+f*.30+f2*.28+vY*.08)*mix(mix(.5,1.,sierra),1.,1.-smoothstep(60.,260.,d)); sn=mix(smoothstep(.55,1.05,t*.75+vY*.35)*.30+.07*fract(vSeed*7.),sn,nr); a=mix(mix(vec3(.026,.050,.055),vec3(.045,.072,.070),fract(vSeed*13.)),a,nr); 
     if(sierra>.5){ a=mix(vec3(.020,.040,.026),vec3(.062,.088,.045),f*.6+.4*fract(vSeed*13.)); sn*=.24*step(.35,fract(vSeed*31.))*nr; } a=mix(a,vec3(.84,.88,.94),sn*.85); if(vTip<-.01) a=vec3(.10,.075,.06);
     float ao=mix(.42,1.,clamp(vTip,0.,1.)*.6+vY*.4);
     // light wraps softly through the boughs

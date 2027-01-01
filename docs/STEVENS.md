@@ -16,3 +16,6 @@ Gathered January 2027 with `pipeline/stevens.json`.
 - **Food:** Granite Peaks (Cascadian Kitchen, Bull's Tooth) and Pacific Crest
   (Pacific Cantina) come from the resort's menus in search results. The Tye
   Creek menu is a guess.
+- **Look, checked against photos** (resort blog and drone shots, January 2027):
+  firs a quarter taller than the canopy map says, cliffs plastered with snow,
+  a lower sun for long tree shadows, dark pavement on US 2.

@@ -144,6 +144,13 @@ async function start() {
   const heard = () => { $('sound').lastChild.textContent = chime.on ? 'Sound is on' : 'Sound is off'; }; heard(); $('sound').onclick = () => { chime.toggle(); heard(); cv.focus(); };
   let flown = false; const showMap = () => { menu(isTouch() ? false : !document.querySelector('nav').hidden); flown = mode !== 'ski'; if (flown) setMode('ski'); chart.open(); }; $('mapbtn').onclick = showMap;
   const atTop = () => S.home ? signs.arrive(S.home) : signs.clear(); let arrivals = 0;
+  // a lift station between the camera and the skier: come in closer, so you never look at the inside of a wall
+  const sight = new THREE.Raycaster(), eye0 = V(0, 0, 0), toCam = V(0, 0, 0), side = V(0, 0, 0);
+  function clearView() {
+    eye0.set(S.x, S.y + 1.3, S.z); toCam.copy(aimAt).sub(eye0); const len = toCam.length(); toCam.divideScalar(len); side.set(toCam.z, 0, -toCam.x).normalize(); let free = len;
+    for (const it of lifts.stations.list) { if (Math.hypot(it.p.x - S.x, it.p.z - S.z) > 32) continue; for (const k of [0, -.7, .7]) { sight.set(k ? eye0.clone().addScaledVector(side, k) : eye0, toCam); sight.near = 0; sight.far = len + .6; const h = sight.intersectObject(it.main, false)[0]; if (h) free = Math.min(free, h.distance - .6); } }
+    if (free < len) { free = Math.max(1.9, free); aimAt.copy(eye0).addScaledVector(toCam, free); }
+  }
   function skiCamera(dt) {
     if (S.arrivals !== arrivals) { arrivals = S.arrivals; snap = true; atTop(); }
     const onLift = S.mode === 'lift', v = Math.hypot(S.vx, S.vz);
@@ -155,6 +162,7 @@ async function start() {
     if (!drag) { orbit *= Math.exp(-dt * 1.4); orbitP *= Math.exp(-dt * 1.4); }
     const a = camH + orbit, back = onLift ? 6.5 : 6.2 + v * .11, high = (onLift ? 1.6 : 2.7 + v * .035) + orbitP * 7;
     aimAt.set(S.x + Math.sin(a) * back, S.y + high - (S.mode === 'ski' ? terrain.height(S.x, S.z) - terrain.base(S.x, S.z) : 0) * .8, S.z + Math.cos(a) * back); const floor = terrain.height(aimAt.x, aimAt.z) + 1.3; aimAt.y = Math.max(aimAt.y, floor);
+    if (!onLift) clearView();
     if (snap) camp.copy(aimAt); else { const k = 1 - Math.exp(-dt * 9); camp.x += (aimAt.x - camp.x) * k; camp.z += (aimAt.z - camp.z) * k; camp.y += (aimAt.y - camp.y) * (1 - Math.exp(-dt * 7)); }
     // on a lift: ride outside the chair and below the tower arms, locked to the cable so it never drifts into them
     if (onLift) { const rd = S.ride.l.dirAt(S.ride.s), sx = -rd.z, sz = rd.x, w = 2.25 * Math.cos(orbit); camp.set(aimAt.x + sx * w, Math.min(aimAt.y, S.y + .35), aimAt.z + sz * w); }

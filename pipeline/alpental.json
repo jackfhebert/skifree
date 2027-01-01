@@ -30,5 +30,8 @@
  "boundary_relations": [
   6855066,
   6855067
- ]
+ ],
+ "lake": 750.5,
+ "ice": 1,
+ "treeline": 1850
 }

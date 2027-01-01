@@ -115,6 +115,7 @@ if C.get('photo_crowns'):                                 # single firs the cano
     zone = raster(lambda d, q: d.polygon(q(area.buffer(120).exterior.coords), 255)) > 0
     py, px = np.nonzero((q1 == nd.maximum_filter(q1, 5)) & (q1 > 14) & (gap > 3) & zone & ~clear); hh = np.clip(5+13*wide[py, px]+rng.normal(0, 1.6, len(py)), 4, 22)
     print('single firs from the photo', len(py)); iy, ix, ht = np.r_[iy, py], np.r_[ix, px], np.r_[ht, np.maximum(hh, chm[py, px])]
+ht = ht*np.where(ht > 8, C.get('tree_height', 1), 1)   # the canopy map runs short on tall old firs; checked against lift towers in photos
 tx = ix+rng.random(len(ix))-H; tz = iy+rng.random(len(iy))-H; ht = np.clip(ht, 3, 50)
 print('trees', len(tx), 'of which filled from photo', len(my), 'height pct', np.percentile(ht, [5, 50, 95]).round(1))
 
@@ -165,13 +166,19 @@ Image.fromarray(np.dstack([P2(bump)*255, P2(skied)*255, crop*255]).astype('u1'))
 nm = tifffile.imread(f'{RAW}/naip_mid.tif').astype('f4'); l = nm[..., :3].mean(-1); v = (nm[..., 3]-nm[..., 0])/(nm[..., 3]+nm[..., 0]+1)
 forest = nd.gaussian_filter(((l < 85) & (v > .1)).astype('f4'), .8)
 ms = np.clip(1-(mh-mid-4)/25, 0, 1)[:-1, :-1]
-Image.fromarray(np.dstack([nd.gaussian_filter(ms, .6)*255, forest*255, np.zeros_like(forest)]).astype('u1')).save(f'{OUT}/mid_tex.webp', quality=88, method=6)
+road = np.zeros_like(forest)                             # blue: highways through the valley
+if os.path.exists(f'{RAW}/highways.json'):
+    k = len(forest)/C['mid_size']; im = Image.new('L', forest.shape[::-1]); d = ImageDraw.Draw(im)
+    for x in json.load(open(f'{RAW}/highways.json'))['elements']:
+        if x['tags'].get('tunnel') != 'yes': d.line([((a+C['mid_size']/2)*k, (b+C['mid_size']/2)*k) for a, b in (loc(p['lon'], p['lat']) for p in x['geometry'])], 255, 2, joint='curve')
+    road = np.asarray(im)/255.; forest = forest*(1-road)
+Image.fromarray(np.dstack([nd.gaussian_filter(ms, .6)*255, forest*255, road*255]).astype('u1')).save(f'{OUT}/mid_tex.webp', quality=88, method=6)
 
 lit = np.clip(1-(terr[iy, ix]-ground[iy, ix]-ht*.6)/6, 0, 1)
 o = np.lexsort((ix//150, iy//150)); q = lambda a: np.round(a).astype('u2')
 ts = min(18, 65535//N); X, Z = q((tx+H)*ts), q((tz+H)*ts); B = np.stack([X >> 8, X & 255, Z >> 8, Z & 255, q(ht*5), q(lit*255)], 1).astype('u1')[o]
 w = 1024; rows = -(-len(B)*2//w); buf = np.zeros(w*rows*3, 'u1'); buf[:B.size] = B.ravel(); Image.fromarray(buf.reshape(rows, w, 3)).save(f'{OUT}/trees.png', optimize=True)
-meta.update({k: C[k] for k in ('treeline', 'lake', 'landmarks', 'gates', 'houses', 'towers') if k in C}); meta.update(treeScale=ts, spots=[dict(name=a, diff=b, p=[x, z]) for a, b, x, z in NM.get('spots', [])], trees=len(B), lifts=lifts, runs=runs, buildings=blds, peaks=peaks)
+meta.update({k: C[k] for k in ('treeline', 'lake', 'ice', 'plaster', 'landmarks', 'gates', 'houses', 'towers') if k in C}); meta.update(treeScale=ts, spots=[dict(name=a, diff=b, p=[x, z]) for a, b, x, z in NM.get('spots', [])], trees=len(B), lifts=lifts, runs=runs, buildings=blds, peaks=peaks)
 # ---- ways out: some bowls are mapped without the slope below them. From each loose end, find the natural line down to the nearest run or lift
 def ways_out():
     from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import dijkstra

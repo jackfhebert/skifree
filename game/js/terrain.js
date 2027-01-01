@@ -28,7 +28,7 @@ function normalTexture(h, n, step) {
 }
 
 const FRAG = GLSL + /* glsl */`
-varying vec3 vW; uniform sampler2D slopeTex; uniform float size, texN, lake, treeline;
+varying vec3 vW; uniform sampler2D slopeTex; uniform float size, texN, lake, ice, plaster, treeline;
 #ifdef CORE
 uniform sampler2D shadeTex, maskTex, bumpTex, mogulTex, windTex, trackTex, passTex;
 #endif
@@ -52,7 +52,7 @@ void main(){
   float steep=1./sqrt(1.+dot(g,g)), sun=1., floorDark=0., wood=0.; vec3 snow=vec3(.90,.925,.96)*(1.-.13*sierra);
   float near=1.-smoothstep(60.,420.,dist), crop=0., groom=0., bumps=0., plow=0., ao=1.;
 #ifdef CORE
-  vec3 m=texture2D(maskTex,uv).rgb; sun=texture2D(shadeTex,uv).r; vec3 bs=texture2D(bumpTex,uv).rgb; bumps=bs.r; crop=bs.b; groom=m.r; plow=smoothstep(.3,.6,m.g); floorDark=m.b;
+  vec3 m=texture2D(maskTex,uv).rgb; sun=texture2D(shadeTex,uv).r; vec3 bs=texture2D(bumpTex,uv).rgb; bumps=bs.r; crop=bs.b; groom=m.r; plow=smoothstep(.3,.6,m.g)*(1.-groom); floorDark=m.b;
   // slopes of the lookups are taken first, so each one can be skipped where it would not show
   vec2 px1=dFdx(vW.xz), py1=dFdy(vW.xz); vec3 mg=vec3(.42,0.,0.), wd=vec3(.5,0.,0.); float tr=0.;
   if(bumps>.01) mg=textureGrad(mogulTex,vW.xz/MSIZE,px1/MSIZE,py1/MSIZE).xyz;
@@ -69,10 +69,10 @@ void main(){
 #ifdef MID
   vec3 m=texture2D(midTex,uv).rgb; sun=m.r; 
   float inTrees=1.-smoothstep(treeEdge-150.,treeEdge,max(abs(vW.x),abs(vW.z)));
-  wood=smoothstep(.35,.7,m.g+(noise(vW.xz*.05)-.5)*.5)*mix(1.,.35,inTrees);
+  plow=smoothstep(.25,.6,m.b); wood=smoothstep(mix(.16,.35,sierra),mix(.5,.7,sierra),m.g+(noise(vW.xz*.05)-.5)*.5)*mix(1.,mix(.82,.35,sierra),inTrees);
 #endif
 #ifdef FAR
-  float el=vW.y; wood=smoothstep(treeline,treeline-270.,el+big*350.+(noise(vW.xz*.002)-.5)*300.)*smoothstep(.25,.6,noise(vW.xz*.0012)*.7+noise(vW.xz*.004)*.5);
+  float el=vW.y; wood=smoothstep(treeline,treeline-270.,el+big*350.+(noise(vW.xz*.002)-.5)*300.)*mix(smoothstep(.02,.34,noise(vW.xz*.0012)*.7+noise(vW.xz*.004)*.5),smoothstep(.25,.6,noise(vW.xz*.0012)*.7+noise(vW.xz*.004)*.5),sierra);
 #endif
   // wind texture in the snow, only visible up close
   g+=(1.-groom)*.16*(vec2(noise(vW.xz*vec2(.09,.05)),noise(vW.xz*vec2(.05,.09)+9.))-.5)*(1.-smoothstep(400.,1500.,dist));
@@ -82,7 +82,7 @@ void main(){
   // corduroy: ridges that fade before they shimmer
   float cp=texture2D(passTex,uv).r; if(groom>.01) a*=1.-groom*(1.-plow)*.17*(1.-smoothstep(14.,60.,dist))*(.5+.5*sin(cp*20.)); a*=1.-groom*(1.-plow)*.05*smoothstep(.93,1.,sin(cp*1.05))*(1.-smoothstep(150.,600.,dist));
 #endif
-  float rk=smoothstep(.70,.54,steep+(big-.47)*.34+(n1-.5)*.08); rk=max(rk,smoothstep(.40,.50,crop+(n1-.5)*.34+(big-.47)*.5)*step(.05,crop));   // steep faces, and mapped outcrops
+  float rk=smoothstep(.70,.54,steep+plaster+(big-.47)*.34+(n1-.5)*.08); rk=max(rk,smoothstep(.40,.50,crop+(n1-.5)*.34+(big-.47)*.5)*step(.05,crop));   // steep faces, and mapped outcrops
   // rock: broad colour, then cracks and ledges that only appear as you get close
   float along=vW.x*.7+vW.z*.7, across=vW.x*.7-vW.z*.7;
   if(rk>.003){
@@ -92,15 +92,15 @@ void main(){
   rk*=1.-smoothstep(.52,.62,crack)*c1*.75*smoothstep(.25,.5,steep);   // snow caught on ledges
   n=normalize(n+rk*c1*.9*vec3(crack-.45,(grit-.45)*.6*c2,noise(vec2(vW.y*.5,along*.4))-.5));
   a=mix(a,rock,rk*.93); }
-  a=mix(a,vec3(.36,.37,.39)+.22*n1,plow);
-  a*=ao; a*=1.-floorDark*.30;
-  a=mix(a,mix(vec3(.055,.085,.075),mix(vec3(.42,.48,.52),vec3(.13,.17,.17),sierra),.22+.25*noise(vW.xz*.09)*big),wood*.9);
+  a=mix(a,mix(vec3(.060,.063,.070)+.045*n1,vec3(.34,.35,.37),smoothstep(.50,.72,big+.25*n1)*.55),plow);   // wet pavement, slush in places
+  a*=ao; a=mix(a*(1.-floorDark*.30),a*mix(vec3(1.),vec3(.34,.40,.47),floorDark),1.-sierra);   // deep shade under thick forest
+  a=mix(a,mix(vec3(.055,.085,.075),mix(vec3(.42,.48,.52),vec3(.13,.17,.17),sierra),mix(.05,.22,sierra)+.25*noise(vW.xz*.09)*big),wood*.9);
 #ifdef FAR
   a=mix(a,vec3(.16,.19,.15),smoothstep(700.,250.,el)*.75); if(el<3.) a=vec3(.07,.13,.20);
 #endif
 #ifndef CORE
   // a big lake: exactly level, at a known height
-  float water=(1.-smoothstep(.4,1.2,abs(vW.y-lake)))*(1.-smoothstep(.004,.02,length(g0))); if(water>0.){ a=mix(a,vec3(.035,.12,.21)+.02*big,water); n=normalize(mix(n,vec3(0.,1.,0.),water)); }
+  float water=(1.-smoothstep(.4,1.2,abs(vW.y-lake)))*(1.-smoothstep(.004,.02,length(g0))); if(water>0.){ a=mix(a,mix(vec3(.035,.12,.21),vec3(.93,.95,.98),ice)+.02*big,water); sun=mix(sun,1.,water*ice); n=normalize(mix(n,vec3(0.,1.,0.),water)); }
 #endif
   vec3 c=light(a,n,sun);
   // sparkle
@@ -170,7 +170,7 @@ export function buildTerrain(map, img, treeEdge) {
   for (const k of ['core', 'mid', 'far']) { H[k] = decodeHeights(img[k], map[k]); at[k] = sampler(H[k], map[k].n, map[k + 'Size']); }
   buildRamps(map, H.core, at.core, img.bump);
   const make = (k, def, extra) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { [def]: 1 }, vertexShader: VERT, fragmentShader: FRAG,
-    uniforms: { ...U, size: { value: map[k + 'Size'] }, texN: { value: map[k].n }, lake: { value: map.lake ?? -999 }, treeline: { value: map.treeline ?? 1720 }, slopeTex: { value: normalTexture(H[k], map[k].n, map[k + 'Size'] / (map[k].n - 1)) }, ...extra } });
+    uniforms: { ...U, size: { value: map[k + 'Size'] }, texN: { value: map[k].n }, lake: { value: map.lake ?? -999 }, ice: { value: map.ice || 0 }, plaster: { value: map.plaster || 0 }, treeline: { value: map.treeline ?? 1720 }, slopeTex: { value: normalTexture(H[k], map[k].n, map[k + 'Size'] / (map[k].n - 1)) }, ...extra } });
   const hole = (inner, outer) => { const c = map[outer].n - 1, s = map[outer + 'Size'] / c, a = (map[outer + 'Size'] - map[inner + 'Size']) / 2 / s; return [Math.round(a), Math.round(c - a)]; };
   const tex = o => ({ value: dataTexture(o) }), moguls = makeMoguls(), wind = makeWind(), glf = v => v.toFixed(4);
   const fine = { mogulTex: { value: moguls.tex }, windTex: { value: wind.tex }, trackTex: { value: makeTracks() }, passTex: { value: makePasses(map) } };
@@ -192,7 +192,7 @@ export function buildTerrain(map, img, treeEdge) {
   const hash = (x, y) => { let a = fr(x * .1031), b = fr(y * .1031), c = a; const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += d; b += d; c += d; return fr((a + b) * c); };
   const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); return mixn(mixn(hash(i, j), hash(i + 1, j), u), mixn(hash(i, j + 1), hash(i + 1, j + 1), u), v); };
   const fbm = (x, y) => noise(x, y) * .5 + noise(x * 2.03 + 7, y * 2.03 + 7) * .25 + noise(x * 4.1 + 3, y * 4.1 + 3) * .125 + noise(x * 8.3, y * 8.3) * .0625, cell = map.coreSize / (map.core.n - 1);
-  const rock = (x, z) => { if (!inn(x, z, 'core')) return 0; const gx = (at.core(x + cell, z) - at.core(x - cell, z)) / (2 * cell), gz = (at.core(x, z + cell) - at.core(x, z - cell)) / (2 * cell), steep = 1 / Math.sqrt(1 + gx * gx + gz * gz); if (steep > .9 && cropAt(x, z) < .05) return 0; const big = fbm(x * .035, z * .035), n1 = noise(x * .45, z * .45), crop = cropAt(x, z), k = Math.max(ss(.70, .54, steep + (big - .47) * .34 + (n1 - .5) * .08), crop < .05 ? 0 : ss(.40, .50, crop + (n1 - .5) * .34 + (big - .47) * .5)); if (k < .02) return 0;
+  const rock = (x, z) => { if (!inn(x, z, 'core')) return 0; const gx = (at.core(x + cell, z) - at.core(x - cell, z)) / (2 * cell), gz = (at.core(x, z + cell) - at.core(x, z - cell)) / (2 * cell), steep = 1 / Math.sqrt(1 + gx * gx + gz * gz); if (steep + (map.plaster || 0) > .9 && cropAt(x, z) < .05) return 0; const big = fbm(x * .035, z * .035), n1 = noise(x * .45, z * .45), crop = cropAt(x, z), k = Math.max(ss(.70, .54, steep + (map.plaster || 0) + (big - .47) * .34 + (n1 - .5) * .08), crop < .05 ? 0 : ss(.40, .50, crop + (n1 - .5) * .34 + (big - .47) * .5)); if (k < .02) return 0;
     return k * (1 - ss(.52, .62, fbm((x + z) * .7 * .55, base(x, z) * .32 + (x - z) * .7 * .2)) * .75 * ss(.25, .5, steep)) * (1 - ss(.3, .6, plowAt(x, z))); };
   // base: the mountain. height: the mountain plus moguls and drifts. bumps: 0 to 1, how moguled it is here
   return { group, base, rock, bumps: (x, z) => inn(x, z, 'core') ? bumpAt(x, z) : 0, height: (x, z) => base(x, z) + detail(x, z), update: c => grids.forEach(g => g.update(c)), focus(x, z, on) { U.fineArea.value.set(x, z, 60, on ? 1 : 0); patch.visible = on; } };
