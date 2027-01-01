@@ -8,7 +8,7 @@ export const RACERS = [
   { id: 'bear', name: 'Bear', icon: '🐻', k: 1.15, pay: 600, says: 'Not bad for just waking up' },
   { id: 'moose', name: 'Moose', icon: '🦌', k: 1.07, pay: 800, says: 'Big, but quicker than it looks' },
   { id: 'yeti', name: 'Yeti', icon: '👣', k: 1, pay: 1000, says: 'Knows every shortcut' },
-  { id: 'fox', name: 'Fox', icon: '🦊', k: .93, pay: 1500, says: 'Fastest on the mountain' },
+  { id: 'fox', name: 'Fox', icon: '🦊', k: .88, pay: 1500, says: 'Fastest on the mountain' },
 ];
 const cone = (r, h, n = 14) => new THREE.ConeGeometry(r, h, n), BLACK = 0x14161a;
 const eyes = (x, y, z, r) => [-1, 1].flatMap(s => [[ball(r), 0xf8fafc, HARD, at(s * x, y, z)], [ball(r * .62, 12, 8), 0x0c1016, HARD, at(s * x * .96, y, z - r * .6)], [ball(r * .2, 8, 6), 0xffffff, PLAIN, at(s * x * .96 + r * .2, y + r * .25, z - r * 1.15)]]);
