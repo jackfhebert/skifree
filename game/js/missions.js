@@ -69,7 +69,7 @@ export function makeMissions({ race, yetiTimes = [], all, trees, area, ski, terr
     if (!now || (t -= dt) > 0) return; t = .15; const m = now, lift = S.mode === 'lift' ? S.ride.l : null; if (m.kind === 'race' && m.stage) return; if (!m.bold && !lift && !signs.trip) lead();   // done looking at something else: lead on
     if (m.kind === 'race') { if (!lift && S.mode === 'ski' && m.pts.slice(0, Math.max(3, Math.ceil(m.pts.length * .35))).some(q => dist(q, S.x, S.z) < (m.to.here(S.x, S.z) ? 40 : 20))) go(1); return; }
     if (m.kind === 'run') {
-      if (!m.stage) { if (!lift && m.to.here(S.x, S.z)) { const top = Math.max(2, Math.ceil(m.pts.length * .35)); let b = -1, bd = 45; for (let i = 0; i < top; i++) { const d = dist(m.pts[i], S.x, S.z); if (d < bd) { bd = d; b = i; } } if (b >= 0) { m.i = b; go(1); flash('Now ski to the bottom!'); } } return; }
+      if (!m.stage) { if (!lift) { const there = m.to.here(S.x, S.z); const top = Math.max(2, Math.ceil(m.pts.length * .35)); let b = -1, bd = there ? 45 : 14; for (let i = 0; i < top; i++) { const d = dist(m.pts[i], S.x, S.z); if (d < bd) { bd = d; b = i; } } if (b >= 0) { m.i = b; go(1); flash('Now ski to the bottom!'); } } return; }
       let bd = 45, b = -1; for (let j = m.i; j < Math.min(m.pts.length, m.i + 9); j++) { const d = dist(m.pts[j], S.x, S.z); if (d <= bd) { bd = d; b = j; } } if (b >= 0) m.i = b;
       if (m.i >= m.pts.length - 3) return pass();
       const next = m.pts[Math.min(m.pts.length - 1, m.i + 2)]; if (lift || b < 0 && dist(m.pts[m.i], S.x, S.z) > 90 && H(...next) > S.y + 8 || dist(m.pts[m.i], S.x, S.z) > 350) { go(0); if (!lift) flash(`You left ${m.to.name}. Try it again from the top`); }
