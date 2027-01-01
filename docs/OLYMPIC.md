@@ -25,3 +25,9 @@ Gathered January 2027 with `pipeline/olympic.json`.
 - **Lift stations** and the white cabins follow photos on Lift Blog.
 - **Food:** Wildflour's cookies, The Arc at Gold Coast and High Camp pizza are
   from search results. Cocoa, soup and the cupcake are guesses.
+- **Look, checked against photos** (Lift Blog's gondola pictures and the resort's
+  blog, January 2027): thicker forest around the valley and across from Alpine,
+  firs a fifth taller than the canopy map says, steep faces mostly snow with
+  small patches of rock, and gondola cabins that are wide at the waist with dark
+  windows, white slats and a curved arm. We found no winter photo of the Five
+  Lakes themselves.

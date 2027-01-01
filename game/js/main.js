@@ -240,7 +240,7 @@ async function start() {
   function frame(now) {
     const raw = (now - last) / 1000, dt = Math.max(0, Math.min(raw, .1)); last = now; if ((chart.shown || snacks.shown || players.shown || missions.shown) && !redo) { requestAnimationFrame(frame); return; } redo = false; clock += dt; U.time.value = clock;
     if (S.tosses !== tossed) { tossed = S.tosses; yetis.toss(...S.toss); } yetis.update(dt, cam, S, met); gems.group.visible = !race.busy; if (!race.busy) gems.update(dt, cam, mode === 'ski', renderer.domElement.height);
-    lifts.tick(dt, cam.position, S.mode === 'lift' && S.ride); const T = touch.held; if (mode === 'fly' && (touch.pad.x || touch.pad.y || T.has('up') || T.has('down')) && (tween || ride)) { tween = ride = null; mark(); }
+    const T = touch.held; if (mode === 'fly' && (touch.pad.x || touch.pad.y || T.has('up') || T.has('down')) && (tween || ride)) { tween = ride = null; mark(); }
     if (mode === 'ski') {
       ski.step(dt, race.locked ? { steer: 0, go: 0, brake: 0, hop: false } : { steer: Math.max(-1, Math.min(1, has('KeyA', 'ArrowLeft') - has('KeyD', 'ArrowRight') - touch.pad.x)), go: has('KeyW', 'ArrowUp') || +touch.held.has('go'), brake: has('KeyS', 'ArrowDown') || +touch.held.has('brake'), hop }); hop = false; skiCamera(dt); hud(dt); yaw.y = cam.rotation.y; yaw.p = cam.rotation.x;
     } else if (tween) {
@@ -254,6 +254,7 @@ async function start() {
       vel.lerp(want, 1 - Math.exp(-dt * 6)); cam.position.addScaledVector(vel, dt);
       cam.position.x = Math.max(-7000, Math.min(7000, cam.position.x)); cam.position.z = Math.max(-7000, Math.min(7000, cam.position.z)); cam.position.y = Math.min(cam.position.y, 5000);
     }
+    lifts.tick(dt, cam.position, S.mode === 'lift' && S.ride);   // after the rider has moved, so the two never part
     if (mode === 'fly') { cam.position.y = Math.max(cam.position.y, terrain.height(cam.position.x, cam.position.z) + 2.6); cam.rotation.set(yaw.p, yaw.y, 0); if (cam.fov !== 58) { cam.fov = 58; cam.updateProjectionMatrix(); } }
     cam.updateMatrixWorld();
     terrain.update(cam.position); trees.update(cam.position); renderer.render(scene, cam); drawTags(); signs.update(dt, mode === 'ski');

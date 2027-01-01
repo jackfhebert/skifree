@@ -139,9 +139,28 @@ export function chairParts(seats) {
   for (const s of [-1, 1]) p.push([tube([[s * h, -2.02, -.3], [s * h, -2.5, -.26], [s * h, -2.78, -.1], [s * h, -2.8, .34]], .03, 8, 16), steel, HARD], [tube([[s * h, -2.42, -.24], [s * h, -2.4, .1], [s * h, -2.42, .42]], .022, 8, 8), dark, HARD], [tube([[s * h * .5, -2.42, .42], [s * h * .5, -2.9, .5], [s * h * .5, -3.2, .45]], .018, 6, 10), steel, HARD]);
   p.push([tube([[-h, -2.42, .42], [h, -2.42, .42]], .026, 8, 4), dark, HARD], [tube([[-h * .8, -3.2, .45], [h * .8, -3.2, .45]], .022, 8, 4), steel, HARD]); return build(p);
 }
-export function cabinParts(paint = 0xb32a2a, shut = false) {   // the gondola to Alpine is white with a red mark on the glass
-  const red = paint, frame = 0x1d2430, p = [[tube([[0, .05, 0], [0, -.7, 0], [0, -1.2, 0]], .06, 10, 8), 0x7a838e, HARD], [rbox(.2, .2, .6, .05), 0x23272e, HARD, at(0, .02, 0)], [rbox(2.04, .22, 2.34, .1), red, HARD, at(0, -1.26, 0)], [rbox(2.04, .16, 2.34, .06), 0x2d343f, HARD, at(0, -3.76, 0)]];
-  for (const s of [-1, 1]) p.push([rbox(.08, 1, 2.3, .035), red, HARD, at(s * .97, -3.23, 0)], [rbox(1.98, 1, .08, .035), red, HARD, at(0, -3.23, s * 1.11)], [rbox(.1, 2.4, .1, .035), frame, HARD, at(s * .95, -2.5, 1.09)], [rbox(.1, 2.4, .1, .035), frame, HARD, at(s * .95, -2.5, -1.09)], [rbox(.05, 1.4, .06, .02), frame, HARD, at(s * .97, -2.05, 0)], [rbox(.1, .06, 2.2, .025), 0xe9edf2, HARD, at(s * .98, -2.75, 0)], [rbox(1.9, .06, .1, .025), 0xe9edf2, HARD, at(0, -2.75, s * 1.12)], [rbox(.03, .75, .3, .012), 0x3a4350, HARD, at(s * 1.03, -3.2, .5)]);
-  if (shut) { p.push([rbox(1.9, 1.4, 2.22, .1), 0x27303c, HARD, at(0, -2.05, 0)]); for (const s of [-1, 1]) p.push([rbox(.03, .44, .44, .01), 0xc8281f, HARD, at(s * .965, -2.3, 0)], [rbox(.44, .44, .03, .01), 0xc8281f, HARD, at(0, -2.3, s * 1.125)]); }
-  return build(p);
+// A gondola cabin: wide at the waist, narrower at the roof and floor, with rounded corners. bulge 0 is straight sided
+const waist = (y, bulge) => { const t = y > -2.75 ? (y + 2.75) / 1.5 : (-2.75 - y) / 1.08; return [1 - bulge * (y > -2.75 ? .30 : .20) * t ** 1.25, 1.14 - bulge * (y > -2.75 ? .22 : .10) * t ** 1.25]; };
+function podShell(y0, y1, rows, { bulge = 1, k = 4, inset = 0, r = .2, caps = false }) {
+  const pos = [], ix = [], M = 4 * (k + 1), ring = (y, f) => { const [w, d] = waist(y, bulge).map(v => (v - inset) * f), q = Math.min(r, w, d); for (let c = 0; c < 4; c++) for (let i = 0; i <= k; i++) { const a = (c + i / k) * Math.PI / 2, sx = c === 0 || c === 3 ? 1 : -1, sz = c < 2 ? 1 : -1; pos.push(sx * (w - q) + Math.cos(a) * q, y, sz * (d - q) + Math.sin(a) * q); } };
+  const R = []; if (caps) R.push([y0, .02], [y0, .9]); for (let i = 0; i <= rows; i++) R.push([y0 + (y1 - y0) * i / rows, 1]); if (caps) R[2] = [y0 - .05, 1], R.push([y1, .02]);
+  R.forEach(([y, f], j) => { ring(y, f); if (j) for (let i = 0; i < M; i++) { const a = (j - 1) * M + i, b = (j - 1) * M + (i + 1) % M; ix.push(a, b, a + M, b, b + M, a + M); } });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals(); return g;
 }
+export function cabinShapes({ paint = 0xb32a2a, shut = false, mark = false, bulge = 1, k = 4, fine = true } = {}) {   // [shape, color, matrix]
+  const glass = 0x232b38, trim = 0x8b949e, dark = 0x1b1f26, o = { bulge, k }, [tw, td] = waist(-1.3, bulge), [bw, bd] = waist(-3.45, bulge), [mw, md] = waist(-2.75, bulge);
+  const p = [[podShell(-1.22, -1.46, 2, { ...o, caps: true }), paint], [podShell(-2.88, -3.8, 4, { ...o, caps: false }), paint], [podShell(-3.74, -3.86, 1, { ...o, caps: true }), dark]];
+  if (shut) p.push([podShell(-1.44, -2.92, 4, { ...o, inset: .03 }), glass]);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) { const P = [-1.4, -1.9, -2.4, -2.92].map(y => { const [w, d] = waist(y, bulge); return [a * (w - .075), y, b * (d - .075)]; }); p.push([tube(P, .075, fine ? 8 : 4, fine ? 8 : 3), paint]); }   // corner posts
+  for (const a of [-1, 1]) { const [w1] = waist(-1.45, bulge); p.push([tube([[a * w1, -1.42, 0], [a * waist(-2.1, bulge)[0], -2.1, 0], [a * mw, -2.9, 0]], .03, fine ? 6 : 4, fine ? 8 : 3), dark]);   // the door gap
+    if (!fine) continue;
+    for (const y of [-3.08, -3.26, -3.44]) { const [w, d] = waist(y, bulge); p.push([rbox(w * 1.6, .025, .03, .008), trim, at(0, y, a * d)]); }   // slats
+    p.push([rbox(.14, .5, .5, .04), 0x59626c, at(a * (bw + .1), -3.3, .42)], [rbox(.14, .5, .5, .04), 0x59626c, at(a * (bw + .1), -3.3, -.42)], [rbox(.06, .12, 1.7, .03), dark, at(a * (mw + .02), -2.86, 0)]);   // ski racks and bumpers
+    for (const b of [-1, 1]) p.push([ball(.12, 10, 8), dark, at(b * (mw - .1), -2.72, a * (md - .08))]); }
+  if (mark && shut) for (const a of [-1, 1]) { const turn = a < 0 ? Math.PI : 0, put = (g, c, x, y) => { const z = waist(y, bulge)[1], lean = -Math.atan2(waist(y + .1, bulge)[1] - waist(y - .1, bulge)[1], .2); p.push([g, c, new THREE.Matrix4().makeRotationY(turn).multiply(new THREE.Matrix4().makeTranslation(x, y, z + .005)).multiply(new THREE.Matrix4().makeRotationX(-lean))]); };
+    put(new THREE.CylinderGeometry(.19, .19, .02, fine ? 20 : 8).rotateX(Math.PI / 2), 0xd8432a, -.42, -2.55); if (fine) put(new THREE.BoxGeometry(.66, .1, .02), 0xf1f3f5, .18, -2.48), put(new THREE.BoxGeometry(.4, .1, .02), 0xf1f3f5, .05, -2.63); }   // a round red mark and two white bars on the glass
+  const hang = fine ? [[0, .05, 0], [0, -.3, 0], [-.2, -.62, 0], [-.2, -.92, 0], [0, -1.24, 0]] : [[0, .05, 0], [-.2, -.7, 0], [0, -1.24, 0]];
+  p.push([tube(hang, .055, fine ? 10 : 5, fine ? 14 : 4), trim], [rbox(tw * 1.1, .07, .12, .02), trim, at(0, -1.16, td * .5)], [rbox(tw * 1.1, .07, .12, .02), trim, at(0, -1.16, -td * .5)], [rbox(.12, .1, td * 1.3, .02), trim, at(0, -1.14, 0)], [rbox(.2, .2, .62, .05), dark, at(0, .02, 0)]);
+  return p;
+}
+export const cabinParts = o => build(cabinShapes(o).map(([g, c, m]) => [g, c, HARD, m]));
