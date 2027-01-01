@@ -56,7 +56,7 @@ export function makeRace({ scene, cam, ski, terrain, trees, strays, rider, chime
     const L = [c.start, ...c.gates]; for (const y of strays) for (const g of L) { const dx = y.home[0] - g.x, dz = y.home[1] - g.z, al = dx * g.tx + dz * g.tz, of = -dx * g.tz + dz * g.tx; if (Math.abs(al) > 17 || Math.abs(of) > 22) continue; const s = Math.sign(of) || 1; for (const k of [s, -s]) { const x = g.x + g.tx * al - g.tz * k * 23, z = g.z + g.tz * al + g.tx * k * 23; if (ski.inside(x, z) && !trees.hit(x, z, 2)) { y.home = [x, z]; y.x = x; y.z = z; y.y = terrain.height(x, z); y.goal = null; break; } } break; }
   }
   function begin(course, who) {
-    if (course !== c) build(course); rival = who; if (rival) dress(); on = S.racing = true; t = 0; wait = 3.9; beat = 4; i = 0; missed = 0; path = []; splits = []; gapT = 0; coast = 0; big.hidden = true; $('racegap').textContent = ''; document.body.classList.add('racing'); hud.hidden = false; arrow.visible = true;
+    if (course !== c) build(course); group.visible = true; rival = who; if (rival) dress(); on = S.racing = true; t = 0; wait = 3.9; beat = 4; i = 0; missed = 0; path = []; splits = []; gapT = 0; coast = 0; big.hidden = true; $('racegap').textContent = ''; document.body.classList.add('racing'); hud.hidden = false; arrow.visible = true;
     ski.leaveLift(); ski.place(c.start.x, c.start.z, c.yaw); S.hold = true; px = S.x; pz = S.z; ghost.rotation.set(0, c.yaw, 0); if (rival) chase(0); show(); onStart();
   }
   function stop() { on = S.racing = false; coast = 0; hud.hidden = big.hidden = true; ghost.visible = arrow.visible = false; document.body.classList.remove('racing'); }
