@@ -92,6 +92,8 @@ export function buildRuns(map, terrain) {
     const w = r.area ? 1.6 : 3.2, e = pts.map((q, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l * w, nz = (b[0] - a[0]) / l * w; return [1, -1].map(s => { const x = q[0] + s * nx, z = q[1] + s * nz; return [x, terrain.height(x, z) + 1.6, z]; }); });
     for (let i = 0; i < e.length - 1; i++) for (const v of [e[i][0], e[i][1], e[i + 1][0], e[i + 1][0], e[i][1], e[i + 1][1]]) p.push(...v);
   }
-  for (const c in by) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(by[c], 3)); group.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, transparent: true, opacity: .85, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }))); }
+  // lines are for reading the mountain from afar: they fade away before you get close enough to ski over one
+  const fade = m => { m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('void main() {', 'varying float vFar;\nvoid main() {').replace('#include <project_vertex>', '#include <project_vertex>\nvFar = length(mvPosition.xyz);'); s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying float vFar;\nvoid main() {').replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a *= smoothstep(110., 260., vFar); if (gl_FragColor.a < .01) discard;'); }; return m; };
+  for (const c in by) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(by[c], 3)); group.add(new THREE.Mesh(g, fade(new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, transparent: true, depthWrite: false, opacity: .85, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 })))); }
   group.visible = false; return group;
 }
