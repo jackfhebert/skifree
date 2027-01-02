@@ -293,6 +293,6 @@ async function start() {
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame); say('Ready', 1); $('loading').classList.add('done'); setHide(false); touch.start();
-  window.lookTest = { flyIn, race, judges, pace, sharp: () => [ratio, LOD.k], gems, chime, missions, players, rider, guide, chart, snacks, lodges, places, yetis, marks, signs, touch, skiCamera, ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
+  window.lookTest = { treeHit: trees.hit, flyIn, race, judges, pace, sharp: () => [ratio, LOD.k], gems, chime, missions, players, rider, guide, chart, snacks, lodges, places, yetis, marks, signs, touch, skiCamera, ski, map, lifts, begin, setMode, terrain, trees_: trees, go, setNames, setHide, cam, yaw, renderer, trees: trees.count, ready: true };
 }
 start().catch(e => { console.error(e); $('status').textContent = 'The mountain could not load: ' + e.message; });
