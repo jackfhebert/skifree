@@ -95,6 +95,8 @@ async function start() {
   }
   const setNames = v => { names_ = runs.visible = v; $('names').setAttribute('aria-pressed', v); };
   const setHide = v => document.querySelectorAll('header,nav,footer').forEach(e => e.hidden = v);
+  // the button at the bottom and the list on the left make room for the help box, however tall it is
+  const foot = document.querySelector('footer'); new ResizeObserver(() => document.documentElement.style.setProperty('--foot', `${foot.offsetHeight}px`)).observe(foot); foot.querySelector('summary').addEventListener('click', () => setTimeout(() => cv.focus()));
   $('names').onclick = () => setNames(!names_); $('hide').onclick = () => setHide(true);
 
   // ---- a lift that ends on another mountain: cross over, and arrive there
