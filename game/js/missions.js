@@ -28,16 +28,18 @@ export function makeMissions({ race, yetiTimes = [], all, trees, area, ski, terr
     snack: ([l, s]) => ({ kind: 'snack', key: `snack:${l.name}:${s.name}`, icon: s.icon, title: s.task ? `${s.task} at ${l.name}` : `Get ${/s$|soup|pizza|chili|sushi|cocoa|cream|chips/i.test(s.name) && !/slice/.test(s.name) ? 'the' : 'a'} ${s.name.replace(/^./, c => c.toLowerCase())} at ${l.name}`, pay: 400, lodge: l, snack: s, to: places.find(p => p.kind === 'snack' && p.name === l.name), stage: 0 }),
     mark: p => ({ kind: 'mark', key: 'mark:' + p.name, icon: '🥦', title: `Find the ${p.name}`, pay: 500, to: p, stage: 0 }),
     five: () => ({ kind: 'five', key: 'five', icon: '🖐️', title: `High five ${FIVES} yetis`, pay: 400, n: 0, stage: 0 }),
+    trick: ([name, pay, ok, icon, tap, keys]) => ({ tap, keys, kind: 'trick', key: 'trick:' + name, icon, title: `Land a ${name}`, pay, ok, stage: 0 }),
     gem: () => ({ kind: 'gem', key: 'gem', icon: '💎', title: `Grab ${GEMS} snow gems`, pay: 300, n: 0, stage: 0 }),
   };
   const links = () => { const out = []; for (const a of chairs) for (const b of chairs) { if (a === b || a.both || b.both || Math.hypot(a.base.x - b.base.x, a.base.z - b.base.z) < 200) continue; const x = a.top.x + a.dir.x * 9, z = a.top.z + a.dir.z * 9, pts = [], r = guide.route(b, x, z, H(a.top.x, a.top.z), 110, 40, pts); if (!r || r.far < 250 || r.far > 3500) continue; let low = 1e9, climb = 0; for (const q of [...pts, [b.base.x, b.base.z]]) { const y = H(...q); low = Math.min(low, y); climb = Math.max(climb, y - low); } if (climb < 15) out.push([a, b, r.far]); } return out; };   // no long pushes uphill
   const here = () => { const l = S.mode === 'lift' && S.ride.l; return l ? [l.top.x + l.dir.x * 9, l.top.z + l.dir.z * 9, H(l.top.x, l.top.z)] : [S.x, S.z, S.y]; };
   let linked = null;
+  const TRICKS = [['180 spin', 300, t => t.half > 0, '🌀', 'steer left or right', '← or →'], ['360 spin', 500, t => t.half > 1, '🌀', 'keep steering one way', 'hold ← or →'], ['back flip', 400, t => t.flips && t.back, '🤸', 'tap Back flip', '↓'], ['front flip', 400, t => t.flips && !t.back, '🤸', 'tap Front flip', '↑'], ['grab', 300, t => t.grab, '✊', 'hold Grab', 'hold Space again'], ['flip and a spin in one jump', 800, t => t.flips && t.half, '🤸', 'flip and steer', '↓ and ←'], ['double flip', 1000, t => t.flips > 1, '🤸', 'tap Back flip twice off something big', '↓ twice off something big']];
   // pick one the guide can lead to, new ones first, near ones first
   function find(list, make, not = []) { const pool = [...list].sort(() => Math.random() - .5).map(make).filter(m => !not.includes(m.key)); pool.sort((a, b) => done(a) - done(b)); let near = 2500; for (const m of pool.slice(0, 12)) { near += 500; if (!m.to) return m; const p = guide.plan(m.to.lift || m.to, ...here()); if (p && !m.to.lost && !m.to.off && p.cost < near) return m; } return null; }
   function deal() {
     const old = offers.map(m => m.key), easy = r => /novice|easy|intermediate/.test(r.p.diff), marks = places.filter(p => p.kind === 'mark'), treats = lodges.flatMap(l => (MENUS[l.name] || []).slice(1).filter(s => !s.skip).map(s => [l, s])); linked ||= links();
-    const a = find(runs.filter(easy), MAKE.run, old), b = find(runs.filter(r => !easy(r)), MAKE.run, old), last = Math.random() < .4 ? any([MAKE.five, MAKE.gem])() : marks.length && Math.random() < .35 ? find(marks, MAKE.mark) : find(treats, MAKE.snack, old);
+    const a = find(runs.filter(easy), MAKE.run, old), b = find(runs.filter(r => !easy(r)), MAKE.run, old), last = Math.random() < .35 ? find(TRICKS, MAKE.trick, old) : Math.random() < .4 ? any([MAKE.five, MAKE.gem])() : marks.length && Math.random() < .35 ? find(marks, MAKE.mark) : find(treats, MAKE.snack, old);
     offers = [find(courses(), MAKE.race, old) || courses().length && MAKE.race(any(courses())), a, find(linked, MAKE.link, old), last || MAKE.five(), b].filter(Boolean);
   }
 
@@ -46,13 +48,14 @@ export function makeMissions({ race, yetiTimes = [], all, trees, area, ski, terr
     if (m.kind === 'race') return m.stage ? `Racing ${m.foe.the}` : `Get to the race start at the top of ${m.to.name}`;
     if (m.kind === 'run') return m.stage ? `Ski ${m.to.name} to the bottom` : `Get to the top of ${m.to.name}`;
     if (m.kind === 'link') return m.stage === 2 ? `Now ski to the ${liftName(m.b)}` : m.stage ? `Ride ${short(m.a)} to the top` : `Ride the ${liftName(m.a)}`;
+    if (m.kind === 'trick') return document.body.classList.contains('touch') ? `${m.title}: hop, then ${m.tap}` : `${m.title}: Space, then ${m.keys}`;
     if (m.kind === 'five') return `High five ${FIVES} yetis: ${m.n} of ${FIVES}`; if (m.kind === 'gem') return `Grab snow gems: ${m.n} of ${GEMS}`; return m.title;
   }
   // a mission keeps pointing at its goal until the job is done, not just until you get there
   const kept = new Map(), stay = p => kept.get(p) || kept.set(p, { ...p, place: p, here: () => false }).get(p);
   // the finder arrow leads the way: down the run itself, to the nearest yeti, or along the trail map's plan
   function lead() {
-    const m = now; if (!m || m.bold) return; const base = { x: 0, z: 0 };
+    const m = now; if (!m || m.bold) return; if (m.kind === 'trick') return signs.guideTo(null); const base = { x: 0, z: 0 };
     if (m.kind === 'run' && m.stage) return signs.guideTo({ name: m.to.name, landmark: true, base, place: m.to, here: () => false, aim() { const P = m.pts, j = Math.min(P.length - 1, m.i + 3); return { x: P[j][0], z: P[j][1], far: (P.length - 1 - m.i) * 15 }; } });
     if (m.kind === 'five') return signs.guideTo({ name: 'A yeti', landmark: true, base, place: null, here: () => false, aim() { let b = null; for (const y of strays) { if (y.shy > 0 || y.y > S.y + 4) continue; const d = Math.hypot(y.x - S.x, y.z - S.z); if (d < 700 && (!b || d < b.far)) b = { x: y.x, z: y.z, far: d }; } return b; } });
     if (m.kind === 'gem') return signs.guideTo({ name: 'Snow gems', landmark: true, base, place: null, here: () => false, aim: gemAhead });
@@ -99,6 +102,7 @@ export function makeMissions({ race, yetiTimes = [], all, trees, area, ski, terr
   function ate(l, s) { if (free(l, s)) pass(); }
   function five() { if (now?.kind !== 'five') return; now.n++; if (now.n >= FIVES) pass(); else chip(); }
 
+  function trick(t) { if (now?.kind === 'trick' && now.ok(t)) pass(); }
   function gem() { if (now?.kind !== 'gem') return; now.n++; if (now.n >= GEMS) pass(); else chip(); }
 
   // step two of picking a race: who to race against
@@ -109,7 +113,7 @@ export function makeMissions({ race, yetiTimes = [], all, trees, area, ski, terr
   function draw() {
     if (picking) return pickRival(); $('deal').textContent = 'Different missions';
     const skied = runs.filter(r => done({ key: 'run:' + r.p.name })).length; box.querySelector('h2').textContent = now ? 'Your mission' : 'Pick a mission'; box.querySelector('p').textContent = now ? '' : skied ? `Runs you have finished here: ${skied}` : 'Finish one for a big skittle payout'; $('nowbox').hidden = !now; $('jobs').hidden = $('boldbox').hidden = $('deal').hidden = !!now;
-    if (now) { $('nowtitle').textContent = now.title; $('nowstep').textContent = step(now) === now.title ? '' : `Next: ${step(now)}`; $('nowpay').textContent = `${now.kind === 'race' ? 'Gold pays' : 'Pays'} ${worth(now).toLocaleString('en-US')} skittles${now.bold ? ', no arrows' : ''}`; $('showme').hidden = now.kind === 'race' && !!now.stage; $('showme').textContent = now.bold ? 'Show me the way (normal pay)' : 'Show me the way'; return; }
+    if (now) { $('nowtitle').textContent = now.title; $('nowstep').textContent = step(now) === now.title ? '' : `Next: ${step(now)}`; $('nowpay').textContent = `${now.kind === 'race' ? 'Gold pays' : 'Pays'} ${worth(now).toLocaleString('en-US')} skittles${now.bold ? ', no arrows' : ''}`; $('showme').hidden = now.kind === 'trick' || now.kind === 'race' && !!now.stage; $('showme').textContent = now.bold ? 'Show me the way (normal pay)' : 'Show me the way'; return; }
     $('bold').checked = bold; $('jobs').replaceChildren(...offers.map(m => { const e = document.createElement('button'); e.innerHTML = '<span></span><b></b><u></u>'; if (m.kind === 'run') e.children[0].className = shape[m.icon] || 'orange'; else e.children[0].textContent = m.icon; e.children[1].textContent = m.title + (done(m) ? ' again' : ''); e.children[2].textContent = (m.kind === 'race' ? 'up to ' : '') + (m.pay * (bold ? 2 : 1)).toLocaleString('en-US'); e.onclick = () => { if (m.kind !== 'race') return start(m); picking = m; draw(); box.firstElementChild.scrollTop = 0; $('jobs').firstChild.focus({ preventScroll: true }); }; return e; }));
   }
   function open() { onOpen(); if (!now && !offers.length) deal(); box.hidden = false; draw(); ($('jobs').firstChild && !now ? $('jobs').firstChild : $('boardclose')).focus({ preventScroll: true }); }
@@ -117,5 +121,5 @@ export function makeMissions({ race, yetiTimes = [], all, trees, area, ski, terr
   $('mission').onclick = open; $('boardclose').onclick = close; $('deal').onclick = () => { if (picking) { const k = picking.key; picking = find(courses(), MAKE.race, [k]) || MAKE.race(any(courses())); } else deal(); draw(); }; $('bold').onchange = () => { bold = $('bold').checked; draw(); };
   $('showme').onclick = () => { now.bold = false; close(); lead(); }; $('giveup').onclick = () => { end(); deal(); draw(); };
   chip();
-  return { finished, podium, lostRace, courses, times, foes, restart() { if (now?.kind !== 'race' || !now.stage) return false; go(1); return true; }, open, close, update, free, ate, five, gem, cancel: () => { end(); $('banner').hidden = true; }, helped() { if (now) now.bold = false; }, get now() { return now; }, get shown() { return !box.hidden || !$('podium').hidden; }, get offers() { return offers; }, start, deal, runs, MAKE, links: () => linked ||= links(), placeOf };
+  return { finished, podium, lostRace, courses, times, foes, restart() { if (now?.kind !== 'race' || !now.stage) return false; go(1); return true; }, open, close, update, free, ate, five, gem, trick, TRICKS, cancel: () => { end(); $('banner').hidden = true; }, helped() { if (now) now.bold = false; }, get now() { return now; }, get shown() { return !box.hidden || !$('podium').hidden; }, get offers() { return offers; }, start, deal, runs, MAKE, links: () => linked ||= links(), placeOf };
 }

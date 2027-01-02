@@ -2,7 +2,20 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Skittle Summit</title>
+<title>Skittle Summit: ski real mountains in 3D</title>
+<meta name="description" content="Free 3D ski game built from open map data. Learn the layout of real mountains like Alpine Meadows, Stevens Pass and Crystal while having fun skiing around.">
+<link rel="canonical" href="https://skittlesummit.com/game/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Skittle Summit">
+<meta property="og:title" content="Skittle Summit: ski real mountains in 3D">
+<meta property="og:description" content="Free 3D ski game built from open map data. Learn the layout of real mountains like Alpine Meadows, Stevens Pass and Crystal while having fun skiing around.">
+<meta property="og:url" content="https://skittlesummit.com/game/">
+<meta property="og:image" content="https://skittlesummit.com/game/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A skier high above a snowy valley in Skittle Summit">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": ["VideoGame", "WebApplication"], "name": "Skittle Summit", "url": "https://skittlesummit.com/game/", "image": "https://skittlesummit.com/game/share.jpg", "description": "A free 3D ski game that uses open elevation, tree and map data, so you can get to know the layout of real ski areas while having fun skiing around.", "genre": ["Skiing", "Sports", "Educational"], "applicationCategory": "GameApplication", "operatingSystem": "Any", "gamePlatform": ["Web browser"], "playMode": "SinglePlayer", "inLanguage": "en", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
 <meta name="claude:search" content="A 3D skiing game on real ski areas (Alpental, Summit West and Central, Alpine Meadows, Olympic Valley, Stevens Pass, Crystal Mountain) in winter, built from real elevation, tree and map data. Ski named runs with a keyboard or touch controls, earn candy skittles for good turns, ride the chairlifts, crash into trees, or fly around and turn on run names. An early test of a ski resort game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;700;900&display=swap">
@@ -12,7 +25,7 @@
 <body>
 <canvas id="view" tabindex="0" aria-label="3D view of the mountain"></canvas>
 <div id="labels" aria-hidden="true"></div>
-<div id="loading"><div id="game">Skittle Summit<span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div><h1>Pick a mountain</h1><button id="me"><b></b><span>Change player</span></button><div id="pick"></div><p id="status">Loading the mountain</p><div id="bar"><i></i></div></div>
+<div id="loading"><div id="game">Skittle Summit<span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div><h1>Pick a mountain</h1><button id="me"><b></b><span>Change player</span></button><div id="pick"></div><p id="about">Real ski areas, built from open elevation, tree and trail data. Get to know each mountain’s layout while you have fun skiing around.</p><p id="status">Loading the mountain</p><div id="bar"><i></i></div></div>
 <header hidden><h1></h1><p id="where"></p></header>
 <nav hidden aria-label="Viewpoints and lifts">
   <div id="starts"></div>
@@ -26,8 +39,8 @@
   <div id="signs" hidden><p></p><div></div></div>
   <button id="finder" hidden title="Find another lift"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 12h-6v10H9V12H3z"/></svg><b></b><i></i><kbd>L</kbd><u></u></button>
   <div id="treat" hidden></div>
-  <button id="mapbtn"><kbd>M</kbd>Map</button>
-  <button id="mission"><kbd>G</kbd><i aria-hidden="true">★</i><span id="missiontext">Missions</span></button>
+  <button id="mapbtn" aria-label="Map"><kbd>M</kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 9 3l6 2.5L21 3v15.500L15 21l-6-2.500L3 21zM9 3v15.500M15 5.500V21"/></svg><span>Map</span></button>
+  <button id="mission" aria-label="Missions"><kbd>G</kbd><i aria-hidden="true">★</i><span id="missiontext">Missions</span></button>
   <div id="gear" hidden><span></span></div>
   <div id="race" hidden><b id="racetime"></b><span id="racegates"></span><i id="racegap"></i></div>
   <div id="count" role="status" hidden></div>
@@ -38,7 +51,7 @@
   <div id="candy"><span id="whose"></span><b id="jar">0</b> skittles<small>Last turn <span id="last">0</span></small></div>
   <div id="stats"><p><b id="speed">0</b> mph</p><p><b id="drop">0</b> ft skied</p><p><b id="best">0</b> mph best</p><p><b id="crashes">0</b> <span id="crashword">crashes</span></p></div>
 </section>
-<button id="menu" hidden aria-expanded="false">Menu</button>
+<button id="menu" hidden aria-expanded="false" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.500h16M4 12h16M4 17.500h16"/></svg></button>
 <div id="touch" hidden>
   <div id="stick" aria-label="Steer: slide left or right"><b>&#9664;&#xFE0E;</b><b>&#9654;&#xFE0E;</b><b class="v">&#9650;&#xFE0E;</b><b class="v">&#9660;&#xFE0E;</b><i></i></div>
   <div class="ski"><button data-hold="hop">Hop</button><button data-hold="brake">Brake</button><button data-hold="go">Go</button></div>
@@ -68,7 +81,7 @@
     <div id="extras"><label><input type="checkbox" id="tutu">Tutu</label><label><input type="checkbox" id="horn">Unicorn horn</label></div>
     <div class="end"><button id="pback" type="button">Back</button><button id="premove" type="button">Remove</button><button id="pgo">Let's go</button></div></div></div></form>
 </div></section>
-<footer hidden><p class="ski"><b>← →</b> steer, <b>↑</b> push or tuck, <b>↓</b> brake, <b>Space</b> hop, <b>F</b> ride lift, <b>L</b> find another lift, <b>M</b> trail map, <b>G</b> missions, <b>R</b> back to the top (or restart a race), <b>drag</b> to look around. <b>In the air:</b> steer to spin. Crashes and yetis cost 10 skittles. <b>Rocks</b> wear out your skis; lodges fix them. <b>Turns earn skittles:</b> steeper, rounder and bumpier is worth more, up to 100. <b>Snow gems</b> are worth 2, and a whole line 25 more. <b>C</b> changes player; each has their own jar</p><p class="fly"><b>Drag</b> to look, <b>W A S D</b> to fly, <b>E</b> up, <b>Q</b> down, <b>Shift</b> faster, <b>scroll</b> to change speed</p>
+<footer hidden><p class="ski"><b>← →</b> steer, <b>↑</b> push or tuck, <b>↓</b> brake, <b>Space</b> hop, <b>F</b> ride lift, <b>L</b> find another lift, <b>M</b> trail map, <b>G</b> missions, <b>R</b> back to the top (or restart a race), <b>drag</b> to look around. <b>In the air:</b> <b>← →</b> spin, <b>↓</b> back flip, <b>↑</b> front flip, <b>Space</b> grab. Press again for a double. Crashes and yetis cost 10 skittles. <b>Rocks</b> wear out your skis; lodges fix them. <b>Turns earn skittles:</b> steeper, rounder and bumpier is worth more, up to 100. <b>Snow gems</b> are worth 2, and a whole line 25 more. <b>C</b> changes player; each has their own jar</p><p class="fly"><b>Drag</b> to look, <b>W A S D</b> to fly, <b>E</b> up, <b>Q</b> down, <b>Shift</b> faster, <b>scroll</b> to change speed</p>
 <p class="credit">Terrain: USGS 3DEP. Photos: USDA NAIP. Trees: Meta and WRI canopy height map. Lifts and runs: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p></footer>
 <script type="module" src="js/main.js"></script>
 <script data-goatcounter="https://sprinklesummit.goatcounter.com/count"

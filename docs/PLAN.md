@@ -128,6 +128,7 @@ steep real terrain being hard for kids (add steering help on steep runs).
 **Skating.** Pushing on flats or uphill, a skier skates with the skis in a V (wider on steeper climbs), and a snowboarder takes the back foot out of the binding and kicks. It is only a change of look; the pushing speed is the same.
 
 ## Jumps, silly lines and losing skittles
+- Tricks (`trick` in `game/js/ski.js`, `trickOf` in `game/js/judges.js`): in the air, steer to spin (letting go lines you up with the nearest half turn, and landing backwards is a clean 180), a fresh ↓ is a back flip, ↑ a front flip, Space a grab. One flip only starts when there is time to finish it; a second press goes for a double and can run out of sky. Each trick has its own points, halved each time it shows up in your last four jumps, and 100 more the first time a player ever lands it (`tricks` on the player). On phones the three buttons turn into the tricks while you are in the air.
 - `game/js/judges.js`: three judges score each real jump out of 10. Yeti likes size, Patrol likes soft, straight landings, Grandma likes spins and style. A repeat of the same jump loses points, a personal best gains some. A landed jump pays its total in skittles, triple from 28.5 of 30; a fall pays nothing. Steering in the air spins the skier.
 - `game/js/lines.js`: every line shown for trees, falls, walls, yetis and high fives. A shuffled bag uses each once before repeating.
 - A crash, a bonked yeti or a yeti toss spills 10 skittles, never below zero. Nintendo star power prevents the loss from crashes and bonks.
