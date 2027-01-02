@@ -100,10 +100,12 @@ async function start() {
   $('names').onclick = () => setNames(!names_); $('hide').onclick = () => setHide(true);
 
   // ---- a lift that ends on another mountain: cross over, and arrive there
-  let came = null; try { came = JSON.parse(sessionStorage.cross || 'null'); sessionStorage.removeItem('cross'); } catch {}
-  const over = (l, ride) => { bank(); players.save(); $('status').textContent = `Crossing to ${MOUNTAINS[l.to].name}`; $('loading').classList.remove('done'); try { sessionStorage.cross = JSON.stringify({ lift: l.name, ride }); history.replaceState(null, '', '#' + l.to); } catch {} setTimeout(() => location.reload(), 60); };
+  // Remembered until you get there: a phone short of memory can load the page a second time on the way. Then you arrive without the ride
+  let came = null; const there = () => { try { sessionStorage.removeItem('cross'); } catch {} };
+  try { came = JSON.parse(sessionStorage.cross || 'null'); if (came && (came.to !== id || Date.now() - came.at > 6e5)) came = null; if (came) { came.ride &&= !came.tries; sessionStorage.cross = JSON.stringify({ ...came, tries: (came.tries || 0) + 1 }); } else there(); } catch {}
+  const over = (l, ride) => { bank(); players.save(); $('status').textContent = `Crossing to ${MOUNTAINS[l.to].name}`; $('loading').classList.remove('done'); try { sessionStorage.cross = JSON.stringify({ lift: l.name, ride, to: l.to, at: Date.now() }); history.replaceState(null, '', '#' + l.to); } catch {} setTimeout(() => { renderer.dispose(); renderer.forceContextLoss(); location.reload(); }, 60); };
   const gates = lifts.lifts.filter(l => l.to && !l.seat), nearGate = () => gates.find(l => Math.hypot(l.base.x - S.x, l.base.z - S.z) < 26);
-  function arrive() { const l = came && L[came.lift]; if (!l) return begin(0); setMode('ski'); if (came.ride && l.both) ski.board(l, 'end'); else { ski.startAt({ top: l.base, dir: l.dir0.clone().negate(), base: l.base, name: l.name, fast: true, stop: true }); atTop(); flash(`Welcome to ${mountain.name}!`); } rider.clearTracks(); snap = true; flyIn(); came = null; }
+  function arrive() { const l = came && L[came.lift]; if (!l) return begin(0); setMode('ski'); if (came.ride && l.both) ski.board(l, 'end'); else { ski.startAt({ top: l.base, dir: l.dir0.clone().negate(), base: l.base, name: l.name, fast: true, stop: true }); atTop(); flash(`Welcome to ${mountain.name}!`); setTimeout(there, 15000); } rider.clearTracks(); snap = true; flyIn(); came = null; }
 
   // ---- skiing or flying
   const STARTS = [['Base area', () => ski.startBase()], ...mountain.starts.filter(n => L[n]).map(n => ['Top of ' + n.replace(' Express', ''), () => ski.startAt(L[n])])];
@@ -134,7 +136,7 @@ async function start() {
     if (S.mode !== 'ski' || snap && swoop.t) return void landed(); swoop.t += dt; const u = swoop.t / SWOOP; if (u >= 1) return void landed();
     const e = 1 - (1 - u) ** 2.4, p = arc(swoop, e, camp); p.y = Math.max(p.y, terrain.height(p.x, p.z) + 1.5); return [p, V(S.x, S.y + 1, S.z).lerp(look, e ** 4)];
   }
-  function begin(i) { setMode('ski'); ski.leaveLift(); STARTS[i][1](); atTop(); rider.clearTracks(); snap = true; flyIn(); mark($('starts').children[i]); cv.focus(); }
+  function begin(i) { there(); setMode('ski'); ski.leaveLift(); STARTS[i][1](); atTop(); rider.clearTracks(); snap = true; flyIn(); mark($('starts').children[i]); cv.focus(); }
   STARTS.forEach(([n], i) => { const b = document.createElement('button'), k = document.createElement('kbd'); k.textContent = i + 1; b.append(k, n); b.onclick = () => begin(i); $('starts').append(b); });
   function setMode(m) { if (m === mode) return; mode = m; landed(); tween = ride = null; vel.set(0, 0, 0); keys.clear(); touch.clear(); if (m === 'ski') snap = true; else { U.focus.value.w = 0; terrain.focus(0, 0, false); ski.leaveLift(); yaw.p = Math.max(-.6, cam.rotation.x); yaw.y = cam.rotation.y; } mark(); document.body.dataset.mode = m; rider.objects.forEach(o => o.visible = m === 'ski'); $('mode').lastChild.textContent = m === 'ski' ? 'Fly around' : 'Back to skiing'; }
   // each player has their own jar of skittles
@@ -189,7 +191,7 @@ async function start() {
     if (free < len) { free = Math.max(1.9, free); aimAt.copy(eye0).addScaledVector(toCam, free); }
   }
   function skiCamera(dt) {
-    if (S.arrivals !== arrivals) { arrivals = S.arrivals; snap = true; atTop(); }
+    if (S.arrivals !== arrivals) { arrivals = S.arrivals; snap = true; atTop(); there(); }
     const onLift = S.mode === 'lift', v = Math.hypot(S.vx, S.vz);
     if (S.gone) { const l = S.gone; S.gone = null; S.hold = true; over(l, false); }
     if (onLift) { S.ride.l.seat(S.ride.s, q, S.ride.back); S.x = q.x; S.y = q.y - .45; S.z = q.z; S.vx = S.vz = 0; }
