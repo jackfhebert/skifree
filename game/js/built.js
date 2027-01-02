@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { litMaterial, U, GLSL } from './common.js';
 import { detailMaterial, chairParts, cabinParts, cabinShapes, rough } from './models.js';
 import { stationSet, realLift, towerHead } from './stations.js';
+import { buildHouses } from './lodges.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export function merge(parts) {
@@ -67,25 +68,7 @@ export function buildLifts(map, terrain) {
   return { group, lifts, stations, tick: (dt, eye, ride) => { lifts.forEach(l => l.tick?.(dt, eye, ride)); if (eye) { stations.tick(eye); crowns(eye); } } };
 }
 
-export function buildBuildings(map, terrain) {
-  const parts = [], wall = [0x5b4636, 0x6e5a48, 0x4d5358, 0x7a6a58, 0x574a40];
-  map.buildings.forEach((b, k) => {
-    if (map.houses?.some(h => h.name === b.name)) return;   // drawn as a landmark, in fun.js
-    const P = b.pts, hs = P.map(([x, z]) => terrain.height(x, z)), lo = Math.min(...hs) - 1, top = Math.max(lo + 1 + b.h * .8, hs.reduce((a, c) => a + c) / hs.length + b.h), pos = [];
-    const cx = P.reduce((a, p) => a + p[0], 0) / P.length, cz = P.reduce((a, p) => a + p[1], 0) / P.length, big = b.h > 8, col = wall[k % wall.length];
-    const tri = (...v) => { for (const a of v) pos.push(...a); }, geo = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos.splice(0), 3)); g.computeVertexNormals(); return g; };
-    for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length]; tri([a[0], lo, a[1]], [a[0], top, a[1]], [c[0], lo, c[1]], [c[0], lo, c[1]], [a[0], top, a[1]], [c[0], top, c[1]]); }
-    parts.push([geo(), col]);
-    if (b.h >= 6) { const floors = Math.max(1, Math.floor(b.h / 3.6)); for (let i = 0; i < P.length; i++) {   // window bands, just proud of the wall
-      const a = P[i], c = P[(i + 1) % P.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < 5) continue; const ux = (c[0] - a[0]) / l, uz = (c[1] - a[1]) / l, n = Math.floor(l / 3.2);
-      for (const s of [.08, -.08]) for (let f = 0; f < floors; f++) for (let w = 0; w < n; w++) { const m = (w + .5) * l / n, y = top - 2.4 - f * 3.4, q = k => [a[0] + ux * (m + k) - uz * s, a[1] + uz * (m + k) + ux * s], [x0, z0] = q(-.9), [x1, z1] = q(.9); tri([x0, y, z0], [x0, y + 1.5, z0], [x1, y, z1], [x1, y, z1], [x0, y + 1.5, z0], [x1, y + 1.5, z1]); }
-    } if (pos.length) parts.push([geo(), 0x18222d]); }
-    if (big || P.length > 6) { const f = THREE.ShapeUtils.triangulateShape(P.map(p => new THREE.Vector2(...p)), []); for (const [i, j, l] of f) tri([P[i][0], top + .6, P[i][1]], [P[l][0], top + .6, P[l][1]], [P[j][0], top + .6, P[j][1]]);
-      for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length]; tri([a[0], top, a[1]], [a[0], top + .6, a[1]], [c[0], top, c[1]], [c[0], top, c[1]], [a[0], top + .6, a[1]], [c[0], top + .6, c[1]]); } parts.push([geo(), 0xe8edf4]); }
-    else { const apex = top + Math.min(5, b.h * .6); for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length], e = p => [cx + (p[0] - cx) * 1.12, top - .3, cz + (p[1] - cz) * 1.12]; tri(e(a), [cx, apex, cz], e(c)); } parts.push([geo(), 0xe8edf4]); }
-  });
-  return new THREE.Mesh(merge(parts), litMaterial(1));
-}
+export const buildBuildings = (map, terrain, id) => new THREE.Mesh(merge(buildHouses(map, terrain, id)), litMaterial(1));
 
 export const DIFF = { novice: '#1f9d4d', easy: '#1f9d4d', intermediate: '#1769d2', advanced: '#111418', expert: '#111418', extreme: '#111418', freeride: '#c65a11' };
 export function buildRuns(map, terrain) {

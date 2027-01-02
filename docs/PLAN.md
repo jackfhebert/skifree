@@ -150,3 +150,5 @@ Compared with public photos from the resort's blog and SnowBrains (used for comp
 - `outcrops` in `pipeline/alpine.json`: rock placed from the bare-ground survey plus the summer aerial photo, kept off green and blue runs. It lives in the blue channel of `core_bump.webp`.
 - `towers`: the rocks on the Wolverine ridge, [x, z, height, half width], placed from the survey. `mogul_width`: The Face is bumped wall to wall.
 - Lift cables fade with distance on every mountain.
+
+Buildings: `game/js/lodges.js` draws every building from its real footprint. `LOOKS` and `PLACES` hold the roof, walls, windows and trim that photos show for each base lodge. Seen clearly in photos: Tye Creek, Alpine Lodge, Olympic House and the village around it, Silver Fir, Mountain Commons, Cascade Lodge. Seen only from far off or not at all: Granite Peaks, Pacific Crest, Alpental Lodge, and the West and Central base lodges.

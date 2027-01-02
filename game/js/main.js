@@ -41,7 +41,7 @@ async function start() {
   say('Planting trees', .8); await pause();
   const trees = buildTrees(map, img, terrain, EDGE); scene.add(trees.group);
   say('Starting the lifts', .92); await pause();
-  const lifts = buildLifts(map, terrain), runs = buildRuns(map, terrain); scene.add(lifts.group, buildBuildings(map, terrain), runs, buildRope(map, terrain));
+  const lifts = buildLifts(map, terrain), runs = buildRuns(map, terrain); scene.add(lifts.group, buildBuildings(map, terrain, mountain.data), runs, buildRope(map, terrain));
   const ski = makeSkier({ map, terrain, trees, lifts: lifts.lifts, home: mountain.home }), S = ski.s, rider = makeRider(terrain, sunAt); scene.add(...rider.objects);
   const yetis = buildYetis(map, terrain, trees, ski.inside, ski.chairs), marks = buildLandmarks(map, terrain), found = new Set(); let tossed = 0; scene.add(yetis.group, marks.group);
   let mode = 'ski';
